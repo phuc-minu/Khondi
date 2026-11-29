@@ -19,7 +19,19 @@ export default function AboutPage(): React.ReactElement {
             estimates, and we&apos;re upfront about what we don&apos;t know.
           </p>
         </div>
-        <div className={styles.heroArt} aria-hidden="true" data-testid="about-hero-art" />
+        <div className={styles.heroArt} aria-hidden="true" data-testid="about-hero-art">
+          <svg viewBox="0 0 480 320" fill="none" focusable="false">
+            <g stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M94 182V82a16 16 0 0 1 16-16h196a16 16 0 0 1 16 16" opacity=".35" />
+              <path d="M126 218V112a16 16 0 0 1 16-16h196a16 16 0 0 1 16 16" opacity=".55" />
+              <rect x="158" y="126" width="228" height="128" rx="16" />
+              <path d="M182 151h64" />
+              <rect x="182" y="174" width="180" height="20" rx="6" />
+              <path d="M264 174v20m56-20v20" />
+              <path d="M182 215h48m-48 14h72m42-14h66m-48 14h48" opacity=".55" />
+            </g>
+          </svg>
+        </div>
       </section>
 
       <section className={styles.audience} aria-labelledby="about-audience">

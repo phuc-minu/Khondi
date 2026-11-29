@@ -76,6 +76,7 @@ test.describe("about layout", () => {
         await expect(art).toBeHidden();
       } else {
         await expect(art).toBeVisible();
+        await expect(art.locator("svg")).toBeVisible();
       }
     });
   }
