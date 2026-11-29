@@ -1,4 +1,5 @@
 from datetime import UTC, date, datetime
+from math import ceil, floor
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
@@ -11,10 +12,10 @@ from khondi_api.auth import VerifiedAccount, verify_account
 from khondi_api.db import make_engine
 from khondi_api.estimates.attempt import Attempt, EstimateError, track_attempt
 from khondi_api.estimates.fixture import FixtureEstimateProvider
-from khondi_api.estimates.limits import count_request, in_flight
+from khondi_api.estimates.limits import count_request, in_flight, reserve, settle
 from khondi_api.estimates.provider import EstimateProvider
 from khondi_api.estimates.schemas import EstimateInput
-from khondi_api.estimates.service import BudgetEstimate, generate
+from khondi_api.estimates.service import BudgetEstimate, generate, price
 from khondi_api.settings import Settings, get_settings
 
 router = APIRouter()
@@ -31,7 +32,9 @@ class EstimateRequest(EstimateInput):
 
 
 def get_provider(settings: Annotated[Settings, Depends(get_settings)]) -> EstimateProvider:
-    return {"fixture": FixtureEstimateProvider}[settings.ESTIMATE_PROVIDER]()
+    return {"fixture": FixtureEstimateProvider}[settings.ESTIMATE_PROVIDER](
+        settings.ESTIMATE_MAX_INPUT_TOKENS, settings.ESTIMATE_MAX_OUTPUT_TOKENS
+    )
 
 
 async def estimate_error(_request: Request, error: Exception) -> JSONResponse:
@@ -71,10 +74,19 @@ async def estimate_budget(
 
     engine = make_engine(settings.database_dsn)
     day = datetime.now(UTC).date()
+    month = day.replace(day=1)
+    maximum = ceil(
+        2 * price(settings, settings.ESTIMATE_MAX_INPUT_TOKENS, settings.ESTIMATE_MAX_OUTPUT_TOKENS)
+    )
+    cap = floor(settings.ESTIMATE_MONTHLY_CAP_USD * 1_000_000)
     try:
         async with in_flight(engine, account.subject):
             await count_request(engine, account.subject, day, settings.ESTIMATE_DAILY_LIMIT)
-            return await generate(provider, trip, attempt)
+            await reserve(engine, month, attempt.id, maximum, cap)
+            try:
+                return await generate(provider, trip, settings, attempt)
+            finally:
+                await settle(engine, month, attempt.id, attempt.cost_microdollars)
     except SQLAlchemyError:
         raise EstimateError(
             503,

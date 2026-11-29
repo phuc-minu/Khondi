@@ -307,6 +307,80 @@ def test_inflight_lock_and_takeover(database: str, private_key: rsa.RSAPrivateKe
 
 
 @pytest.mark.integration
+def test_monthly_cap_and_expired_reservations(
+    database: str,
+    private_key: rsa.RSAPrivateKey,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ESTIMATE_PRICE_INPUT_PER_MTOK_USD", "1")
+    monkeypatch.setenv("ESTIMATE_PRICE_OUTPUT_PER_MTOK_USD", "1")
+    monkeypatch.setenv("ESTIMATE_MONTHLY_CAP_USD", "0.024")
+    fake = GatedProvider(2)
+    app.dependency_overrides[get_provider] = lambda: fake
+    month = datetime.now(UTC).date().replace(day=1)
+
+    async def exercise() -> None:
+        await admin(
+            database,
+            f"""
+            INSERT INTO estimate_spend VALUES ('{month}', 0, 24000);
+            INSERT INTO estimate_reservation VALUES (
+                gen_random_uuid(), '{month}', 24000, now() - interval '11 minutes'
+            );
+        """,
+        )
+        async with (
+            app.router.lifespan_context(app),
+            AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
+        ):
+            requests = [
+                asyncio.create_task(
+                    client.post(PATH, json=trip(), headers=bearer(private_key, f"s{i}"))
+                )
+                for i in range(6)
+            ]
+            try:
+                await asyncio.wait_for(fake.started.wait(), timeout=12)
+                completed = asyncio.as_completed(requests, timeout=12)
+                for _ in range(4):
+                    response = await next(completed)
+                    assert response.status_code == 503
+                    assert response.json()["reason"] == "paused"
+                assert (
+                    await fetch_value(
+                        database,
+                        "SELECT spent_microdollars + reserved_microdollars FROM estimate_spend",
+                    )
+                    == 24000
+                )
+                assert await fetch_value(database, "SELECT count(*) FROM estimate_reservation") == 2
+            finally:
+                fake.release.set()
+                responses = await asyncio.gather(*requests)
+            assert sorted(response.status_code for response in responses) == [200, 200] + [503] * 4
+        assert await fetch_value(database, "SELECT spent_microdollars FROM estimate_spend") == 1200
+        assert await fetch_value(database, "SELECT reserved_microdollars FROM estimate_spend") == 0
+        assert await fetch_value(database, "SELECT count(*) FROM estimate_reservation") == 0
+
+    asyncio.run(exercise())
+    assert fake.calls == 2
+
+
+@pytest.mark.integration
+def test_fixture_respects_configured_token_ceiling(
+    database: str, private_key: rsa.RSAPrivateKey, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ESTIMATE_MAX_OUTPUT_TOKENS", "1")
+    monkeypatch.setenv("ESTIMATE_PRICE_OUTPUT_PER_MTOK_USD", "1")
+    monkeypatch.setenv("ESTIMATE_MONTHLY_CAP_USD", "0.000002")
+    with TestClient(app) as client:
+        response = client.post(PATH, json=trip(), headers=bearer(private_key))
+    assert response.status_code == 503
+    assert response.json()["reason"] == "unavailable"
+    assert asyncio.run(fetch_value(database, "SELECT spent_microdollars FROM estimate_spend")) == 0
+
+
+@pytest.mark.integration
 @pytest.mark.parametrize(
     ("scenario", "status", "code", "calls"),
     [
@@ -318,15 +392,17 @@ def test_inflight_lock_and_takeover(database: str, private_key: rsa.RSAPrivateKe
         ("unavailable", 503, "provider_unavailable", 1),
     ],
 )
-def test_provider_result(
+def test_provider_result_and_settlement(
     database: str,
     private_key: rsa.RSAPrivateKey,
+    monkeypatch: pytest.MonkeyPatch,
     log_lines: LogLines,
     scenario: str,
     status: int,
     code: str | None,
     calls: int,
 ) -> None:
+    monkeypatch.setenv("ESTIMATE_PRICE_INPUT_PER_MTOK_USD", "0.5")
     actual = asyncio.run(FixtureEstimateProvider().estimate(EstimateInput.model_validate(trip())))
     assert isinstance(actual, ProviderSuccess)
     failure = ProviderFailure(kind="invalid_output", usage=actual.usage)
@@ -351,11 +427,18 @@ def test_provider_result(
     if status == 503:
         assert response.json()["reason"] == scenario
     assert fake.calls == calls
+    assert (
+        asyncio.run(fetch_value(database, "SELECT reserved_microdollars FROM estimate_spend")) == 0
+    )
+    assert (
+        asyncio.run(fetch_value(database, "SELECT spent_microdollars FROM estimate_spend"))
+        == 125 * calls
+    )
     (logged,) = [row for row in log_lines() if row["message"] == "estimate.request"]
     assert "account" not in logged
     assert logged["outcome"] == (code or "ok")
     assert logged["input_tokens"] == 250 * calls
-    assert logged["cost_microdollars"] == 0
+    assert logged["cost_microdollars"] == 125 * calls
 
 
 @pytest.mark.integration

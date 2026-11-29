@@ -1,9 +1,10 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, time, timedelta
+from uuid import UUID
 
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from khondi_api.estimates.attempt import EstimateError
 
@@ -52,3 +53,58 @@ async def count_request(engine: AsyncEngine, subject: str, day: date, limit: int
             reason="daily",
             resets_at=reset.isoformat(),
         )
+
+
+async def lock_month(conn: AsyncConnection, month: date) -> None:
+    # Admission and settlement take the month lock before touching any reservations.
+    await conn.execute(
+        text("SELECT month FROM estimate_spend WHERE month = :month FOR UPDATE"), {"month": month}
+    )
+
+
+async def reserve(
+    engine: AsyncEngine, month: date, identifier: UUID, maximum: int, cap: int
+) -> None:
+    params = {"month": month, "id": identifier, "maximum": maximum, "cap": cap}
+    ensure_month = text("INSERT INTO estimate_spend (month) VALUES (:month) ON CONFLICT DO NOTHING")
+    release_expired = text("""
+        WITH expired AS (
+            DELETE FROM estimate_reservation
+            WHERE month = :month AND created_at < now() - interval '10 minutes'
+            RETURNING amount_microdollars
+        )
+        UPDATE estimate_spend
+        SET reserved_microdollars = reserved_microdollars -
+            COALESCE((SELECT sum(amount_microdollars) FROM expired), 0)
+        WHERE month = :month
+    """)
+    admit = text("""
+        UPDATE estimate_spend SET reserved_microdollars = reserved_microdollars + :maximum
+        WHERE month = :month AND spent_microdollars + reserved_microdollars + :maximum <= :cap
+        RETURNING month
+    """)
+    remember = text("INSERT INTO estimate_reservation VALUES (:id, :month, :maximum, now())")
+    async with engine.begin() as conn:
+        await conn.execute(ensure_month, params)
+        await lock_month(conn, month)
+        await conn.execute(release_expired, params)
+        admitted = await conn.scalar(admit, params)
+        if admitted is not None:
+            await conn.execute(remember, params)
+    if admitted is None:
+        raise EstimateError(503, "provider_unavailable", "Estimates are paused.", reason="paused")
+
+
+async def settle(engine: AsyncEngine, month: date, identifier: UUID, cost: int) -> None:
+    account_cost = text("""
+        WITH settled AS (
+            DELETE FROM estimate_reservation WHERE id = :id RETURNING amount_microdollars
+        )
+        UPDATE estimate_spend SET
+            reserved_microdollars = reserved_microdollars - settled.amount_microdollars,
+            spent_microdollars = spent_microdollars + :cost
+        FROM settled WHERE month = :month
+    """)
+    async with engine.begin() as conn:
+        await lock_month(conn, month)
+        await conn.execute(account_cost, {"month": month, "id": identifier, "cost": cost})

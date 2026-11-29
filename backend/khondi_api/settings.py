@@ -1,3 +1,4 @@
+from decimal import Decimal
 from functools import lru_cache
 from typing import Annotated, Literal
 
@@ -31,6 +32,15 @@ class Settings(BaseSettings):
     ACCOUNT_LOG_HASH_KEY: OptionalSecret = None
     ESTIMATE_PROVIDER: Literal["fixture"] = "fixture"
     ESTIMATE_DAILY_LIMIT: int = Field(default=20, gt=0)
+    ESTIMATE_MONTHLY_CAP_USD: Decimal = Field(default=Decimal(20), ge=0, allow_inf_nan=False)
+    ESTIMATE_PRICE_INPUT_PER_MTOK_USD: Decimal = Field(
+        default=Decimal(0), ge=0, allow_inf_nan=False
+    )
+    ESTIMATE_PRICE_OUTPUT_PER_MTOK_USD: Decimal = Field(
+        default=Decimal(0), ge=0, allow_inf_nan=False
+    )
+    ESTIMATE_MAX_INPUT_TOKENS: int = Field(default=4000, gt=0)
+    ESTIMATE_MAX_OUTPUT_TOKENS: int = Field(default=2000, gt=0)
 
     @property
     def database_dsn(self) -> PostgresDsn:
