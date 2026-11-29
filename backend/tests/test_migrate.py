@@ -1,12 +1,8 @@
 import asyncio
-import os
-import uuid
-from collections.abc import Iterator
-from urllib.parse import urlsplit, urlunsplit
 
-import asyncpg
 import pytest
 from alembic.script import ScriptDirectory
+from conftest import fetch_value
 from fastapi.testclient import TestClient
 
 from khondi_api import migrate
@@ -38,39 +34,6 @@ def head_revision() -> str:
     head = ScriptDirectory.from_config(migrate.alembic_config()).get_current_head()
     assert head is not None
     return head
-
-
-def with_database(url: str, name: str) -> str:
-    parts = urlsplit(url)
-    return urlunsplit((parts.scheme, parts.netloc, f"/{name}", "", ""))
-
-
-async def admin(url: str, statement: str) -> None:
-    connection = await asyncpg.connect(url)
-    try:
-        await connection.execute(statement)
-    finally:
-        await connection.close()
-
-
-async def fetch_value(url: str, query: str) -> object:
-    connection = await asyncpg.connect(url)
-    try:
-        return await connection.fetchval(query)
-    finally:
-        await connection.close()
-
-
-@pytest.fixture
-def fresh_database() -> Iterator[str]:
-    # The CI backend job's DATABASE_URL points at a superuser on its PostgreSQL service.
-    base = os.environ["DATABASE_URL"]
-    name = f"t0005_{uuid.uuid4().hex[:12]}"
-    asyncio.run(admin(base, f'CREATE DATABASE "{name}"'))
-    try:
-        yield with_database(base, name)
-    finally:
-        asyncio.run(admin(base, f'DROP DATABASE "{name}" WITH (FORCE)'))
 
 
 @pytest.mark.integration

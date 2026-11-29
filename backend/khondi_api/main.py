@@ -15,11 +15,16 @@ from starlette.routing import Route
 
 from khondi_api import diagnostics
 from khondi_api.connections import postgres_options
+from khondi_api.db import make_engine
+from khondi_api.estimates import routes as estimate_routes
+from khondi_api.estimates.attempt import EstimateError
 from khondi_api.settings import get_settings
 from khondi_api.telemetry import setup_telemetry
 
 app = FastAPI()
 app.include_router(diagnostics.router)
+app.include_router(estimate_routes.router)
+app.add_exception_handler(EstimateError, estimate_routes.estimate_error)
 DEPENDENCY_TIMEOUT_SECONDS = 2.0
 # Compose polls these every few seconds; tracing or logging them would bury real requests.
 HEALTH_PATHS = frozenset({"/healthz", "/readyz"})
@@ -70,8 +75,14 @@ async def healthz() -> dict[str, str]:
 @app.on_event("startup")
 async def load_settings() -> None:
     settings = get_settings()
-    settings.database_dsn
     settings.redis_dsn
+    app.state.estimate_engine = make_engine(settings.database_dsn)
+
+
+@app.on_event("shutdown")
+async def close_estimate_engine() -> None:
+    await app.state.estimate_engine.dispose()
+    del app.state.estimate_engine
 
 
 @app.on_event("startup")

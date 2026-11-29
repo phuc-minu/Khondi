@@ -1,0 +1,370 @@
+import asyncio
+import hmac
+import json
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+import jwt
+import pytest
+from alembic import command
+from conftest import LogLines, admin, fetch_value
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+from fastapi.testclient import TestClient
+from httpx import ASGITransport, AsyncClient
+
+from khondi_api.estimates.fixture import FixtureEstimateProvider
+from khondi_api.estimates.routes import get_provider
+from khondi_api.estimates.schemas import (
+    EstimateInput,
+    ProviderFailure,
+    ProviderResult,
+    ProviderSuccess,
+)
+from khondi_api.main import app
+from khondi_api.migrate import alembic_config
+from khondi_api.settings import get_settings
+
+PATH = "/v1/budget-estimates"
+PARTY = "https://web.example"
+SUBJECT = "test-subject"
+ORIGIN = "Test City"
+
+
+@pytest.fixture(scope="module")
+def private_key() -> rsa.RSAPrivateKey:
+    return rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
+def claims(subject: str = SUBJECT) -> dict[str, object]:
+    now = int(datetime.now(UTC).timestamp())
+    return {"sub": subject, "sid": "test-session", "azp": PARTY, "exp": now + 120, "nbf": now}
+
+
+def bearer(key: rsa.RSAPrivateKey, subject: str = SUBJECT) -> dict[str, str]:
+    return {"Authorization": f"Bearer {jwt.encode(claims(subject), key, algorithm='RS256')}"}
+
+
+def trip(start_in: int = 1, nights: int = 3, **overrides: object) -> dict[str, object]:
+    start = datetime.now(ZoneInfo("America/Chicago")).date() + timedelta(days=start_in)
+    return {
+        "origin": ORIGIN,
+        "destination": "new-orleans",
+        "start_date": start.isoformat(),
+        "end_date": (start + timedelta(days=nights)).isoformat(),
+        "adults": 2,
+        "children": 0,
+        "budget_usd": 3000,
+        **overrides,
+    }
+
+
+@pytest.fixture
+def configured(monkeypatch: pytest.MonkeyPatch, private_key: rsa.RSAPrivateKey) -> Iterator[None]:
+    key = private_key.public_key().public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo)
+    monkeypatch.setenv("ENVIRONMENT", "ci")
+    monkeypatch.setenv("CLERK_JWT_KEY", key.decode())
+    monkeypatch.setenv("CLERK_AUTHORIZED_PARTIES", f"https://second.example, {PARTY}")
+    monkeypatch.delenv("ACCOUNT_LOG_HASH_KEY", raising=False)
+    monkeypatch.setenv("DIAGNOSTICS_ENABLED", "false")
+    get_settings.cache_clear()
+    try:
+        yield
+    finally:
+        app.dependency_overrides.pop(get_provider, None)
+        get_settings.cache_clear()
+
+
+@pytest.fixture
+def database(fresh_database: str, monkeypatch: pytest.MonkeyPatch, configured: None) -> str:
+    monkeypatch.setenv("DATABASE_URL", fresh_database)
+    monkeypatch.setenv("MIGRATIONS_DATABASE_URL", fresh_database)
+    command.upgrade(alembic_config(), "head")
+    return fresh_database
+
+
+class CountingProvider:
+    def __init__(self, *results: ProviderResult) -> None:
+        self.results = results
+        self.calls = 0
+
+    async def estimate(self, request: EstimateInput) -> ProviderResult:
+        self.calls += 1
+        if self.results:
+            return self.results[self.calls - 1]
+        return await FixtureEstimateProvider().estimate(request)
+
+
+class GatedProvider(CountingProvider):
+    def __init__(self, parallel: int) -> None:
+        super().__init__()
+        self.parallel = parallel
+        self.started = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def estimate(self, request: EstimateInput) -> ProviderResult:
+        result = await super().estimate(request)
+        if self.calls == self.parallel:
+            self.started.set()
+        await self.release.wait()
+        return result
+
+
+@pytest.mark.parametrize(
+    ("parties", "status", "code"),
+    [("", 503, "auth_not_configured"), ("https://web.example", 401, "unauthenticated")],
+)
+def test_auth_precedes_body(
+    monkeypatch: pytest.MonkeyPatch, parties: str, status: int, code: str
+) -> None:
+    monkeypatch.setenv("ENVIRONMENT", "ci")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://localhost/test")
+    monkeypatch.setenv("REDIS_URL", "redis://localhost")
+    monkeypatch.setenv("CLERK_AUTHORIZED_PARTIES", parties)
+    monkeypatch.setenv("CLERK_JWT_KEY", "test public key" if parties else "")
+    get_settings.cache_clear()
+    try:
+        with TestClient(app) as client:
+            response = client.post(PATH, content=b"invalid-json")
+        assert response.status_code == status
+        assert response.json()["code"] == code
+    finally:
+        get_settings.cache_clear()
+
+
+@pytest.mark.integration
+def test_rejected_requests_do_not_write_or_call_provider(
+    database: str,
+    private_key: rsa.RSAPrivateKey,
+) -> None:
+    fake = CountingProvider()
+    app.dependency_overrides[get_provider] = lambda: fake
+    wrong_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    now = int(datetime.now(UTC).timestamp())
+    tokens = [
+        "bad-token",
+        jwt.encode(claims(), wrong_key, algorithm="RS256"),
+        jwt.encode(claims(), "test-only-hmac-key-" * 3, algorithm="HS256"),
+        jwt.encode(claims(), "", algorithm="none"),
+    ]
+    rejected_claims: list[dict[str, object]] = [
+        {"exp": now - 10},
+        {"nbf": now + 10},
+        {"azp": "https://wrong.example"},
+        {"sub": ""},
+        {"sid": ""},
+        {"exp": []},
+        {"sts": "pending"},
+    ]
+    for changes in rejected_claims:
+        tokens.append(jwt.encode(claims() | changes, private_key, algorithm="RS256"))
+    for missing in ("exp", "nbf", "sub", "azp", "sid"):
+        payload = claims()
+        del payload[missing]
+        tokens.append(jwt.encode(payload, private_key, algorithm="RS256"))
+    with TestClient(app) as client:
+        for header in ({}, *({"Authorization": f"Bearer {token}"} for token in tokens)):
+            response = client.post(PATH, content=b"invalid", headers=header)
+            assert response.status_code == 401
+            assert response.json()["code"] == "unauthenticated"
+        valid_header = bearer(private_key)
+        bad_trips = [
+            trip(start_in=-1),
+            trip(start_in=366),
+            trip(nights=0),
+            trip(nights=15),
+            trip(adults=0),
+            trip(adults=9),
+            trip(children=7),
+            trip(budget_usd=99),
+            trip(budget_usd=100001),
+            trip(destination="invalid-destination"),
+            trip() | {"private-extra-field": "private-value"},
+        ]
+        for invalid in bad_trips:
+            response = client.post(PATH, json=invalid, headers=valid_header)
+            assert response.status_code == 422
+            assert response.json()["code"] == "invalid_input"
+            assert response.json()["fields"]
+            for submitted in (
+                "private-extra-field",
+                "private-value",
+                "invalid-destination",
+                ORIGIN,
+            ):
+                assert submitted not in response.text
+        assert client.post(PATH, content=b"invalid", headers=valid_header).status_code == 422
+    assert fake.calls == 0
+    for table in ("estimate_usage", "estimate_inflight", "estimate_spend", "estimate_reservation"):
+        assert asyncio.run(fetch_value(database, f"SELECT count(*) FROM {table}")) == 0
+
+
+@pytest.mark.integration
+def test_fixture_totals_and_telemetry(
+    database: str,
+    private_key: rsa.RSAPrivateKey,
+    monkeypatch: pytest.MonkeyPatch,
+    log_lines: LogLines,
+) -> None:
+    key = "test-hmac-config"
+    monkeypatch.setenv("ACCOUNT_LOG_HASH_KEY", key)
+    header = bearer(private_key)
+    with TestClient(app) as client:
+        for budget, status in [(2500, "over"), (3000, "on"), (3500, "under")]:
+            response = client.post(PATH, json=trip(budget_usd=budget), headers=header)
+            assert response.status_code == 200, response.text
+            body = response.json()
+            assert UUID(body["estimate_id"]).version == 4
+            assert datetime.fromisoformat(body["generated_at"]).utcoffset() == timedelta(0)
+            assert body["currency"] == "USD"
+            assert body["label"] == "AI estimate. Not a quote, a booking or a live price."
+            assert {line["category"]: line["amount_cents"] for line in body["lines"]} == {
+                "Flights": 90000,
+                "Lodging": 105000,
+                "Food": 45000,
+                "Local transport": 25000,
+                "Activities": 35000,
+                "Other": 0,
+            }
+            assert body["budget_cents"] == budget * 100
+            assert body["total_cents"] == 300000
+            assert body["difference_cents"] == budget * 100 - 300000
+            assert body["status"] == status
+    request_logs = [row for row in log_lines() if row["message"] == "estimate.request"]
+    assert len(request_logs) == 3
+    latest = request_logs[-1]
+    expected_hash = hmac.digest(key.encode(), SUBJECT.encode(), "sha256").hex()
+    assert latest["account"] == expected_hash
+    assert latest["estimate_id"] == body["estimate_id"]
+    assert latest["outcome"] == "ok"
+    assert latest["model"] == "fixture"
+    assert latest["prompt_version"] == "estimate-v1"
+    assert latest["input_tokens"] == 250
+    assert latest["output_tokens"] == 350
+    assert latest["cost_microdollars"] == 0
+    assert "latency_ms" in latest and latest["trace_id"]
+    serialized = json.dumps(latest)
+    for private in (SUBJECT, ORIGIN, header["Authorization"], str(trip()["start_date"])):
+        assert private not in serialized
+    assert not ({"body", "response", "budget", "adults", "children"} & latest.keys())
+
+
+@pytest.mark.integration
+def test_daily_limit_and_retention(database: str, private_key: rsa.RSAPrivateKey) -> None:
+    asyncio.run(admin(database, "INSERT INTO estimate_usage VALUES ('old', CURRENT_DATE - 31, 1)"))
+    fake = CountingProvider()
+    app.dependency_overrides[get_provider] = lambda: fake
+    header = bearer(private_key)
+    with TestClient(app) as client:
+        for _ in range(20):
+            assert client.post(PATH, json=trip(), headers=header).status_code == 200
+        response = client.post(PATH, json=trip(), headers=header)
+    midnight = (datetime.now(UTC) + timedelta(days=1)).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    assert response.status_code == 429
+    assert response.json()["reason"] == "daily"
+    assert datetime.fromisoformat(response.json()["resets_at"]) == midnight
+    assert fake.calls == 20
+    assert asyncio.run(fetch_value(database, "SELECT sum(count) FROM estimate_usage")) == 20
+    assert asyncio.run(fetch_value(database, "SELECT count(*) FROM estimate_usage")) == 1
+
+
+@pytest.mark.integration
+def test_inflight_lock_and_takeover(database: str, private_key: rsa.RSAPrivateKey) -> None:
+    fake = GatedProvider(1)
+    app.dependency_overrides[get_provider] = lambda: fake
+
+    async def exercise() -> None:
+        await admin(
+            database,
+            """
+            INSERT INTO estimate_inflight VALUES ('test-subject', now() - interval '61 seconds')
+        """,
+        )
+        async with (
+            app.router.lifespan_context(app),
+            AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
+        ):
+            header = bearer(private_key)
+            first = asyncio.create_task(client.post(PATH, json=trip(), headers=header))
+            try:
+                await asyncio.wait_for(fake.started.wait(), timeout=5)
+                second = await client.post(PATH, json=trip(), headers=header)
+                assert second.status_code == 429
+                assert second.json()["reason"] == "in_flight"
+            finally:
+                fake.release.set()
+                assert (await first).status_code == 200
+        assert await fetch_value(database, "SELECT count(*) FROM estimate_inflight") == 0
+        assert await fetch_value(database, "SELECT sum(count) FROM estimate_usage") == 1
+
+    asyncio.run(exercise())
+    assert fake.calls == 1
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("scenario", "status", "code", "calls"),
+    [
+        ("retry", 200, None, 2),
+        ("invalid_output", 502, "estimate_incomplete", 2),
+        ("large_line", 502, "estimate_incomplete", 2),
+        ("rate_limited", 503, "provider_unavailable", 1),
+        ("timeout", 503, "provider_unavailable", 1),
+        ("unavailable", 503, "provider_unavailable", 1),
+    ],
+)
+def test_provider_result(
+    database: str,
+    private_key: rsa.RSAPrivateKey,
+    log_lines: LogLines,
+    scenario: str,
+    status: int,
+    code: str | None,
+    calls: int,
+) -> None:
+    actual = asyncio.run(FixtureEstimateProvider().estimate(EstimateInput.model_validate(trip())))
+    assert isinstance(actual, ProviderSuccess)
+    failure = ProviderFailure(kind="invalid_output", usage=actual.usage)
+    match scenario:
+        case "retry":
+            results: tuple[ProviderResult, ...] = (failure, actual)
+        case "invalid_output":
+            results = (failure, failure)
+        case "large_line":
+            actual.estimate.lines[0].amount_usd = Decimal("30000.01")
+            results = (actual, actual)
+        case "rate_limited" | "timeout" | "unavailable":
+            results = (ProviderFailure(kind=scenario, usage=actual.usage),)
+        case _:
+            raise AssertionError(scenario)
+    fake = CountingProvider(*results)
+    app.dependency_overrides[get_provider] = lambda: fake
+    with TestClient(app) as client:
+        response = client.post(PATH, json=trip(), headers=bearer(private_key))
+    assert response.status_code == status
+    assert response.json().get("code") == code
+    if status == 503:
+        assert response.json()["reason"] == scenario
+    assert fake.calls == calls
+    (logged,) = [row for row in log_lines() if row["message"] == "estimate.request"]
+    assert "account" not in logged
+    assert logged["outcome"] == (code or "ok")
+    assert logged["input_tokens"] == 250 * calls
+    assert logged["cost_microdollars"] == 0
+
+
+@pytest.mark.integration
+def test_estimate_migration_roundtrip(database: str) -> None:
+    config = alembic_config()
+    command.downgrade(config, "0001_baseline")
+    for table in ("estimate_usage", "estimate_inflight", "estimate_spend", "estimate_reservation"):
+        assert asyncio.run(fetch_value(database, f"SELECT to_regclass('{table}')")) is None
+    command.upgrade(config, "head")
+    assert asyncio.run(fetch_value(database, "SELECT version_num FROM alembic_version")) == (
+        "0002_estimate_limits"
+    )
