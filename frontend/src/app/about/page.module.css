@@ -1,7 +1,42 @@
-.page { padding-block: var(--space-7); }
+.page { composes: page from "../page.module.css"; }
+.hero { composes: hero from "../page.module.css"; }
+.lead { composes: lead from "../page.module.css"; }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
+.heroArt {
+  composes: heroArt from "../page.module.css";
+  aspect-ratio: 3 / 2;
+}
+
+.audience p {
+  max-width: 60ch;
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.featuresTitle { composes: featuresTitle from "../page.module.css"; }
+
+.features {
+  composes: features from "../page.module.css";
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.feature {
+  composes: feature from "../page.module.css";
+  color: var(--color-text-muted);
+}
+
+.today { composes: sample from "../page.module.css"; }
+.actions { composes: actions from "../page.module.css"; }
+
+@media (min-width: 768px) {
+  .audience {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    align-items: start;
+    gap: var(--space-6);
+  }
+
+  .page .audience h2 { margin: 0; }
 }

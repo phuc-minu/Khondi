@@ -53,3 +53,45 @@ test.describe("about page", () => {
     expect([...origins]).toEqual([new URL(page.url()).origin]);
   });
 });
+
+test.describe("about layout", () => {
+  for (const width of [320, 375, 768, 1280]) {
+    test(`lays out the feature cards and hero at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto("/about");
+      const cards = page.getByRole("list").filter({ hasText: "You set the total first" }).getByRole("listitem");
+      await expect(cards).toHaveCount(3);
+      const positions = await cards.evaluateAll((items) =>
+        items.map((item) => {
+          const { x, y } = item.getBoundingClientRect();
+          return { x, y };
+        })
+      );
+      expect(new Set(positions.map(({ x }) => x)).size).toBe(width < 768 ? 1 : 3);
+      expect(new Set(positions.map(({ y }) => y)).size).toBe(width < 768 ? 3 : 1);
+
+      const art = page.locator('[data-testid="about-hero-art"]');
+      await expect(art).toHaveAttribute("aria-hidden", "true");
+      if (width < 768) {
+        await expect(art).toBeHidden();
+      } else {
+        await expect(art).toBeVisible();
+      }
+    });
+  }
+
+  test("keeps both About actions reachable at 320px", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto("/about");
+    const main = page.getByRole("main");
+    const start = main.getByRole("link", { name: "Start planning" });
+    const example = main.getByRole("link", { name: "See example trip" });
+    await expect(start).toHaveAttribute("href", "/plan");
+    await expect(example).toHaveAttribute("href", "/trips/new-orleans-example");
+    for (const link of [start, example]) {
+      const box = await link.boundingBox();
+      expect(box?.width).toBeGreaterThanOrEqual(44);
+      expect(box?.height).toBeGreaterThanOrEqual(44);
+    }
+  });
+});
