@@ -87,7 +87,7 @@ async def estimate_budget(
                 return await generate(provider, trip, settings, attempt)
             finally:
                 await settle(engine, month, attempt.id, attempt.cost_microdollars)
-    except SQLAlchemyError:
+    except (SQLAlchemyError, OSError, TimeoutError):
         raise EstimateError(
             503,
             "provider_unavailable",
