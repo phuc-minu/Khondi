@@ -6,9 +6,9 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError, field_validator
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncEngine
 
 from khondi_api.auth import VerifiedAccount, verify_account
+from khondi_api.db import make_engine
 from khondi_api.estimates.attempt import Attempt, EstimateError, track_attempt
 from khondi_api.estimates.fixture import FixtureEstimateProvider
 from khondi_api.estimates.limits import count_request, in_flight
@@ -69,8 +69,7 @@ async def estimate_budget(
             422, "invalid_input", "Check the trip details.", fields=fields
         ) from None
 
-    engine = request.app.state.estimate_engine
-    assert isinstance(engine, AsyncEngine)
+    engine = make_engine(settings.database_dsn)
     day = datetime.now(UTC).date()
     try:
         async with in_flight(engine, account.subject):
@@ -83,3 +82,5 @@ async def estimate_budget(
             "Estimates are temporarily unavailable.",
             reason="unavailable",
         ) from None
+    finally:
+        await engine.dispose()
