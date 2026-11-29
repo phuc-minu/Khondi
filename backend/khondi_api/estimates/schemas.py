@@ -1,0 +1,80 @@
+from datetime import date
+from decimal import Decimal
+from typing import Annotated, Literal, Self, get_args
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+
+class EstimateInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    origin: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)]
+    destination: Literal["new-orleans"]
+    start_date: date
+    end_date: date
+    adults: int = Field(strict=True, ge=1, le=8)
+    children: int = Field(strict=True, ge=0, le=6)
+    budget_usd: int = Field(strict=True, ge=100, le=100_000)
+
+    @model_validator(mode="after")
+    def validate_nights(self) -> Self:
+        if not 1 <= (self.end_date - self.start_date).days <= 14:
+            raise ValueError("the trip must be 1 to 14 nights")
+        return self
+
+
+Category = Literal["Flights", "Lodging", "Food", "Local transport", "Activities", "Other"]
+_CATEGORIES = frozenset(get_args(Category))
+ShortText = Annotated[str, StringConstraints(min_length=1, max_length=200)]
+
+
+class ProviderLine(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    category: Category
+    amount_usd: Decimal = Field(ge=0, le=1_000_000, decimal_places=2)
+    basis: ShortText
+
+
+class ProviderEstimate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lines: list[ProviderLine] = Field(min_length=len(_CATEGORIES), max_length=len(_CATEGORIES))
+    assumptions: list[ShortText] = Field(min_length=1, max_length=8)
+    not_included: list[ShortText] = Field(max_length=8)
+
+    @model_validator(mode="after")
+    def validate_categories(self) -> Self:
+        if {line.category for line in self.lines} != _CATEGORIES:
+            raise ValueError("each estimate category must appear exactly once")
+        return self
+
+
+class ProviderUsage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    model: str
+    prompt_version: str
+    input_tokens: int = Field(strict=True, ge=0)
+    output_tokens: int = Field(strict=True, ge=0)
+    latency_ms: int = Field(strict=True, ge=0)
+
+
+class ProviderSuccess(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    estimate: ProviderEstimate
+    usage: ProviderUsage
+
+
+FailureKind = Literal["timeout", "rate_limited", "unavailable", "invalid_output"]
+
+
+class ProviderFailure(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: FailureKind
+    usage: ProviderUsage | None
+
+
+ProviderResult = ProviderSuccess | ProviderFailure

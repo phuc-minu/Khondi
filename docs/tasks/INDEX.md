@@ -25,7 +25,7 @@ One line per task. Updated in the same commit as each handoff file. The PR label
 | [T0019](T0019-about-copy/) | About trust text without "live price" (#82) | merged | #101 (delegated) | #101 | `05-merge-record.md` |
 | [T0020](T0020-ai-budget-adr/) | Architecture for signed-in AI budgeting (#95, epic #94) | merged (ADR-0002 v2 approved) | #100 | (T0021–T0026) | `01-spec.md` |
 | [T0027](T0027-about-restyle/) | About page restyle (#55, #59) | merged | #102 (delegated) | #102 | `07-merge-record.md` |
-| [T0021](T0021-estimate-provider/) | Estimate provider port and fixture adapter (#97) | in-progress | ADR-0002 v2 (#100) | (draft PR) | `01-spec.md` |
+| [T0021](T0021-estimate-provider/) | Estimate provider port and fixture adapter (#97) | needs-claude-review | ADR-0002 v2 (#100) | #103 | `03-codex-handoff.md` |
 | [T0022](T0022-estimate-api/) | Protected budget estimate API (#98), stacked on T0021 | in-progress | ADR-0002 v2 (#100) | (draft PR) | `01-spec.md` |
 
 States: `awaiting-plan-approval`, `in-progress`, `needs-claude-review`, `needs-rework`, `ready-to-merge`, `needs-owner-approval`, `blocked`, `merged`, `cancelled`. An issue is closed only after its PR merged and the post-merge `e2e` job on `main` passed. Older task folders may say `ready-for-phil`; that state was retired on 2026-11-23 ([D0001](../decisions/D0001-claude-merges-code.md)).
