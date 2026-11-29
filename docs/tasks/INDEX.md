@@ -23,5 +23,6 @@ One line per task. Updated in the same commit as each handoff file. The PR label
 | [T0017](T0017-design-shell/) | Design tokens and site shell (#55) | merged | #83 (delegated) | #86 | `03-codex-handoff.md` |
 | [T0018](T0018-example-restyle/) | New Orleans example restyle (#55, #58) | merged | [#87](https://github.com/phuc-minu/Khondi/pull/87) (delegated) | [#89](https://github.com/phuc-minu/Khondi/pull/89) | `03-codex-handoff.md` |
 | [T0019](T0019-about-copy/) | About trust text without "live price" (#82) | merged | #101 (delegated) | #101 | `05-merge-record.md` |
+| [T0027](T0027-about-restyle/) | About page restyle (#55, #59) | merged | #102 (delegated) | #102 | `07-merge-record.md` |
 
 States: `awaiting-plan-approval`, `in-progress`, `needs-claude-review`, `needs-rework`, `ready-to-merge`, `needs-owner-approval`, `blocked`, `merged`, `cancelled`. An issue is closed only after its PR merged and the post-merge `e2e` job on `main` passed. Older task folders may say `ready-for-phil`; that state was retired on 2026-11-23 ([D0001](../decisions/D0001-claude-merges-code.md)).
