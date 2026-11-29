@@ -22,6 +22,6 @@ One line per task. Updated in the same commit as each handoff file. The PR label
 | [T0016](T0016-visual-design/) | Visual design for the public website (#55) | design accepted; Owner decisions D1–D3 recorded 2026-11-24 | this PR (delegated) | | `03-claude-design-review.md` |
 | [T0017](T0017-design-shell/) | Design tokens and site shell (#55) | merged | #83 (delegated) | #86 | `03-codex-handoff.md` |
 | [T0018](T0018-example-restyle/) | New Orleans example restyle (#55, #58) | merged | [#87](https://github.com/phuc-minu/Khondi/pull/87) (delegated) | [#89](https://github.com/phuc-minu/Khondi/pull/89) | `03-codex-handoff.md` |
-| [T0019](T0019-about-copy/) | About trust text without "live price" (#82) | needs-claude-review | this PR (delegated) | this PR | `03-codex-handoff.md` |
+| [T0019](T0019-about-copy/) | About trust text without "live price" (#82) | ready-to-merge | #101 (delegated) | #101 | `04-claude-review-r1.md` |
 
 States: `awaiting-plan-approval`, `in-progress`, `needs-claude-review`, `needs-rework`, `ready-to-merge`, `needs-owner-approval`, `blocked`, `merged`, `cancelled`. An issue is closed only after its PR merged and the post-merge `e2e` job on `main` passed. Older task folders may say `ready-for-phil`; that state was retired on 2026-11-23 ([D0001](../decisions/D0001-claude-merges-code.md)).
