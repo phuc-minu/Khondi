@@ -32,7 +32,7 @@ export default function AboutPage(): React.ReactElement {
       <h2>Where Khondi is today</h2>
       <p>
         Khondi is in early development. This site shows one sample New Orleans trip with illustrative costs. Nothing
-        here is a live price, a booking or a guarantee that a place is open or available. Khondi doesn&apos;t sell or
+        here is a real-time price, a booking or a guarantee that a place is open or available. Khondi doesn&apos;t sell or
         book travel. As live data sources are added, plans will show where their information came from and how current
         it is.
       </p>
