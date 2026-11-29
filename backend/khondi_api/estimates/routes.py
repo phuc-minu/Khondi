@@ -75,7 +75,7 @@ async def estimate_budget(
         async with in_flight(engine, account.subject):
             await count_request(engine, account.subject, day, settings.ESTIMATE_DAILY_LIMIT)
             return await generate(provider, trip, attempt)
-    except SQLAlchemyError:
+    except (SQLAlchemyError, OSError, TimeoutError):
         raise EstimateError(
             503,
             "provider_unavailable",

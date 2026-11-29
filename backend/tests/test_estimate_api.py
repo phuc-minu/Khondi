@@ -1,6 +1,7 @@
 import asyncio
 import hmac
 import json
+import socket
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -200,6 +201,35 @@ def test_rejected_requests_do_not_write_or_call_provider(
     assert fake.calls == 0
     for table in ("estimate_usage", "estimate_inflight", "estimate_spend", "estimate_reservation"):
         assert asyncio.run(fetch_value(database, f"SELECT count(*) FROM {table}")) == 0
+
+
+def test_database_connection_failure(
+    configured: None,
+    private_key: rsa.RSAPrivateKey,
+    monkeypatch: pytest.MonkeyPatch,
+    log_lines: LogLines,
+) -> None:
+    provider = CountingProvider()
+    app.dependency_overrides[get_provider] = lambda: provider
+    with socket.socket() as closed_port:
+        # Keep the port reserved without listening so connections are refused.
+        closed_port.bind(("127.0.0.1", 0))
+        port = closed_port.getsockname()[1]
+        monkeypatch.setenv("DATABASE_URL", f"postgresql://127.0.0.1:{port}/khondi_test")
+        with TestClient(app, raise_server_exceptions=False) as client:
+            response = client.post(PATH, json=trip(), headers=bearer(private_key))
+
+    assert response.status_code == 503, response.text
+    assert response.json() == {
+        "code": "provider_unavailable",
+        "message": "Estimates are temporarily unavailable.",
+        "reason": "unavailable",
+    }
+    assert provider.calls == 0
+    request_logs = [row for row in log_lines() if row["message"] == "estimate.request"]
+    assert len(request_logs) == 1
+    assert request_logs[0]["outcome"] == "provider_unavailable"
+    assert request_logs[0]["trace_id"]
 
 
 @pytest.mark.integration
