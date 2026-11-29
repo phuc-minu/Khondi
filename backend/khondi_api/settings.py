@@ -1,11 +1,18 @@
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from pydantic import AnyHttpUrl, BeforeValidator, PostgresDsn, RedisDsn, SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import AnyHttpUrl, BeforeValidator, Field, PostgresDsn, RedisDsn, SecretStr
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # Compose passes an optional variable that .env leaves out as an empty string, not as unset.
 OptionalUrl = Annotated[AnyHttpUrl | None, BeforeValidator(lambda value: value or None)]
+OptionalSecret = Annotated[SecretStr | None, BeforeValidator(lambda value: value or None)]
+
+
+def split_parties(value: object) -> object:
+    if isinstance(value, str):
+        return [party.strip() for party in value.split(",") if party.strip()]
+    return value
 
 
 class Settings(BaseSettings):
@@ -17,6 +24,13 @@ class Settings(BaseSettings):
     REDIS_URL: SecretStr
     DIAGNOSTICS_ENABLED: bool = False
     OTEL_EXPORTER_OTLP_ENDPOINT: OptionalUrl = None
+    CLERK_JWT_KEY: OptionalSecret = None
+    CLERK_AUTHORIZED_PARTIES: Annotated[
+        list[AnyHttpUrl], NoDecode, BeforeValidator(split_parties)
+    ] = Field(default_factory=list)
+    ACCOUNT_LOG_HASH_KEY: OptionalSecret = None
+    ESTIMATE_PROVIDER: Literal["fixture"] = "fixture"
+    ESTIMATE_DAILY_LIMIT: int = Field(default=20, gt=0)
 
     @property
     def database_dsn(self) -> PostgresDsn:

@@ -1,0 +1,81 @@
+from asyncio import timeout
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel
+
+from khondi_api.estimates.attempt import Attempt, EstimateError
+from khondi_api.estimates.provider import EstimateProvider
+from khondi_api.estimates.schemas import Category, EstimateInput, ProviderFailure, ShortText
+
+
+class EstimateLine(BaseModel):
+    category: Category
+    amount_cents: int
+    basis: ShortText
+
+
+class BudgetEstimate(BaseModel):
+    estimate_id: UUID
+    currency: Literal["USD"] = "USD"
+    budget_cents: int
+    lines: list[EstimateLine]
+    total_cents: int
+    difference_cents: int
+    status: Literal["under", "on", "over"]
+    assumptions: list[ShortText]
+    not_included: list[ShortText]
+    generated_at: datetime
+    label: str = "AI estimate. Not a quote, a booking or a live price."
+
+
+async def generate(
+    provider: EstimateProvider, trip: EstimateInput, attempt: Attempt
+) -> BudgetEstimate:
+    budget = trip.budget_usd * 100
+    for _ in range(2):
+        try:
+            async with timeout(20):
+                result = await provider.estimate(trip)
+        except TimeoutError:
+            result = ProviderFailure(kind="timeout", usage=None)
+        if usage := result.usage:
+            attempt.model, attempt.prompt_version = usage.model, usage.prompt_version
+            attempt.input_tokens += usage.input_tokens
+            attempt.output_tokens += usage.output_tokens
+        if isinstance(result, ProviderFailure):
+            if result.kind == "invalid_output":
+                continue
+            raise EstimateError(
+                503,
+                "provider_unavailable",
+                "The estimate provider is unavailable.",
+                reason=result.kind,
+            )
+        estimate = result.estimate
+        lines = [
+            EstimateLine(
+                category=line.category,
+                basis=line.basis,
+                amount_cents=int(line.amount_usd.quantize(Decimal("0.01")) * 100),
+            )
+            for line in estimate.lines
+        ]
+        if max(line.amount_cents for line in lines) > 10 * budget:
+            continue
+        total = sum(line.amount_cents for line in lines)
+        difference = budget - total
+        return BudgetEstimate(
+            estimate_id=attempt.id,
+            budget_cents=budget,
+            lines=lines,
+            total_cents=total,
+            difference_cents=difference,
+            status="under" if difference > 0 else "over" if difference < 0 else "on",
+            assumptions=estimate.assumptions,
+            not_included=estimate.not_included,
+            generated_at=datetime.now(UTC),
+        )
+    raise EstimateError(502, "estimate_incomplete", "An estimate could not be completed.")
