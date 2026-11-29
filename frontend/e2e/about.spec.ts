@@ -14,7 +14,7 @@ test.describe("about page", () => {
       "How it works",
       "Where Khondi is today",
     ]);
-    await expect(page.getByText("Khondi is in early development. This site shows one sample New Orleans trip with illustrative costs. Nothing here is a live price, a booking or a guarantee that a place is open or available. Khondi doesn't sell or book travel. As live data sources are added, plans will show where their information came from and how current it is.")).toBeVisible();
+    await expect(page.getByText("Khondi is in early development. This site shows one sample New Orleans trip with illustrative costs. Nothing here is a real-time price, a booking or a guarantee that a place is open or available. Khondi doesn't sell or book travel. As live data sources are added, plans will show where their information came from and how current it is.")).toBeVisible();
     await expect(page.getByRole("list").filter({ hasText: "Set your budget" }).getByRole("listitem")).toHaveCount(3);
   });
 
