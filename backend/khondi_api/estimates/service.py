@@ -1,6 +1,7 @@
 from asyncio import timeout
 from datetime import UTC, datetime
 from decimal import Decimal
+from math import ceil
 from typing import Literal
 from uuid import UUID
 
@@ -9,6 +10,7 @@ from pydantic import BaseModel
 from khondi_api.estimates.attempt import Attempt, EstimateError
 from khondi_api.estimates.provider import EstimateProvider
 from khondi_api.estimates.schemas import Category, EstimateInput, ProviderFailure, ShortText
+from khondi_api.settings import Settings
 
 
 class EstimateLine(BaseModel):
@@ -31,8 +33,16 @@ class BudgetEstimate(BaseModel):
     label: str = "AI estimate. Not a quote, a booking or a live price."
 
 
+def price(settings: Settings, input_tokens: int, output_tokens: int) -> Decimal:
+    # Dollars per million tokens times tokens yields microdollars.
+    return (
+        input_tokens * settings.ESTIMATE_PRICE_INPUT_PER_MTOK_USD
+        + output_tokens * settings.ESTIMATE_PRICE_OUTPUT_PER_MTOK_USD
+    )
+
+
 async def generate(
-    provider: EstimateProvider, trip: EstimateInput, attempt: Attempt
+    provider: EstimateProvider, trip: EstimateInput, settings: Settings, attempt: Attempt
 ) -> BudgetEstimate:
     budget = trip.budget_usd * 100
     for _ in range(2):
@@ -45,6 +55,9 @@ async def generate(
             attempt.model, attempt.prompt_version = usage.model, usage.prompt_version
             attempt.input_tokens += usage.input_tokens
             attempt.output_tokens += usage.output_tokens
+            attempt.cost_microdollars = ceil(
+                price(settings, attempt.input_tokens, attempt.output_tokens)
+            )
         if isinstance(result, ProviderFailure):
             if result.kind == "invalid_output":
                 continue

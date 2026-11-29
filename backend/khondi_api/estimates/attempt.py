@@ -23,6 +23,7 @@ class Attempt:
     prompt_version: str = PROMPT_VERSION
     input_tokens: int = 0
     output_tokens: int = 0
+    cost_microdollars: int = 0
     account: str | None = None
 
 
@@ -47,7 +48,7 @@ async def track_attempt() -> AsyncIterator[Attempt]:
                 "input_tokens": attempt.input_tokens,
                 "output_tokens": attempt.output_tokens,
                 "latency_ms": round((perf_counter() - started) * 1000),
-                "cost_microdollars": 0,
+                "cost_microdollars": attempt.cost_microdollars,
                 **({"account": attempt.account} if attempt.account else {}),
             },
         )

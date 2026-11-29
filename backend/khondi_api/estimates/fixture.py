@@ -26,9 +26,16 @@ _RESPONSE_FILES = {
     "Fixture malformed": "malformed.json",
     "Fixture bad schema": "bad-schema.json",
 }
+_INPUT_TOKENS = 250
+_OUTPUT_TOKENS = 350
 
 
 class FixtureEstimateProvider:
+    def __init__(
+        self, input_ceiling: int = _INPUT_TOKENS, output_ceiling: int = _OUTPUT_TOKENS
+    ) -> None:
+        self._within_ceiling = input_ceiling >= _INPUT_TOKENS and output_ceiling >= _OUTPUT_TOKENS
+
     async def estimate(self, request: EstimateInput) -> ProviderResult:
         with tracer.start_as_current_span(
             "estimate.provider", record_exception=False, set_status_on_exception=False
@@ -48,6 +55,8 @@ class FixtureEstimateProvider:
             return result
 
     def _replay(self, origin: str) -> ProviderResult:
+        if not self._within_ceiling:
+            return ProviderFailure(kind="unavailable", usage=None)
         failure = _TRANSPORT_FAILURES.get(origin)
         if failure is not None:
             return ProviderFailure(kind=failure, usage=None)
@@ -57,8 +66,8 @@ class FixtureEstimateProvider:
         usage = ProviderUsage(
             model="fixture",
             prompt_version=PROMPT_VERSION,
-            input_tokens=250,
-            output_tokens=350,
+            input_tokens=_INPUT_TOKENS,
+            output_tokens=_OUTPUT_TOKENS,
             latency_ms=0,
         )
         estimate = parse_provider_output(raw)
