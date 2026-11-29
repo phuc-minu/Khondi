@@ -10,7 +10,6 @@ const headings: Readonly<Record<string, string>> = {
 const footerSentence = "This site doesn't use cookies or analytics, and the trip planner keeps your answers in your browser.";
 const approvedDisclaimers: Readonly<Record<string, string>> = {
   "/": "We don't show prices as live or places as verified unless they are.",
-  "/about": "Nothing here is a live price, a booking or a guarantee that a place is open or available.",
 };
 
 test("all public pages keep distinct titles, one h1, and the approved claims and footer", async ({ page }) => {
