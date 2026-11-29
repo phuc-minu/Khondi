@@ -1,0 +1,38 @@
+{
+  "lines": [
+    {
+      "category": "Flights",
+      "amount_usd": 900,
+      "basis": "Round-trip economy for 2, including taxes and one carry-on each"
+    },
+    {
+      "category": "Lodging",
+      "amount_usd": 1050,
+      "basis": "3 nights in one room, including taxes and fees"
+    },
+    {
+      "category": "Food",
+      "amount_usd": 450,
+      "basis": "Meals and tips for 2 people over 4 days"
+    },
+    {
+      "category": "Activities",
+      "amount_usd": 350,
+      "basis": "Tours, music venues and museum entry"
+    },
+    {
+      "category": "Local transport",
+      "amount_usd": 250,
+      "basis": "Airport transfers, streetcar passes and occasional rideshares"
+    }
+  ],
+  "assumptions": [
+    "Recorded sample for 2 adults over 4 days in New Orleans."
+  ],
+  "not_included": [
+    "Travel insurance",
+    "Checked bag fees",
+    "Shopping and souvenirs",
+    "Travel to and from your home airport"
+  ]
+}
