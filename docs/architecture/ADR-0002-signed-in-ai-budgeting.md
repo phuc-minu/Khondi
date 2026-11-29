@@ -1,6 +1,6 @@
 # ADR-0002: Clerk sign-in and live AI trip budgeting
 
-- Status: Proposed v1. Needs the Product Owner's Gate 1 approval of this exact version (#95).
+- Status: Proposed v2 (v1 plus review fixes: `/` in the middleware scope, atomic spend reservation, site-wide cookie copy). Needs the Product Owner's Gate 1 approval of this exact version (#95).
 - Date: 2026-11-29
 - Scope: epic #94 and its children #93, #95–#99
 - Builds on: [khondi-architecture.md](khondi-architecture.md) (model-agnostic `LLMProvider` port, deterministic verifier), [ADR-0001](ADR-0001-azure-dev-prod.md) (internal API, Key Vault), T0002–T0008 (FastAPI, PostgreSQL, Redis, OpenTelemetry, stack tests), T0010–T0019 (public website)
@@ -20,12 +20,12 @@ Three constraints shape the design:
 | Area | Decision |
 | --- | --- |
 | Identity | Clerk, hosted UI components, **email verification code** as the only sign-in method at first (no passwords). Google sign-in is an optional owner decision (O2). |
-| Where Clerk runs | Only on the account routes: `/login`, `/home`, `/budget` and `/api/budget`. Public pages (`/about`, `/plan`, `/trips/new-orleans-example`) load no Clerk code and set no cookie. |
+| Where Clerk runs | Clerk middleware runs on `/` (redirect only) and the account routes `/login`, `/home`, `/budget` and `/api/budget`. Public pages (`/about`, `/plan`, `/trips/new-orleans-example`) load no Clerk code and run no Clerk middleware. A signed-in browser still sends Clerk's same-origin session cookie to them, so the site-wide footer copy must change (section 7). |
 | Routing | `/` redirects: signed out → `/login`, signed in → `/home`. `/home` is the current landing page. `/budget` is the new signed-in planner. |
 | API auth | The browser never calls FastAPI. A Next.js route handler forwards the Clerk session token as a bearer token; FastAPI verifies it **again**, networkless, before anything else. |
 | AI provider | A replaceable `EstimateProvider` port with two adapters: `fixture` (CI and local) and one vendor adapter chosen by a small paid bake-off (O3). The default candidate is the cheapest model that passes the eval, not a fixed vendor. |
 | Money | The model returns typed line items. Pydantic validates them, the server converts to integer cents, sums them and computes over/under. The model's own totals are ignored. |
-| Limits | Per-account daily cap, global monthly spend cap enforced in the API, request timeout, max tokens. Exact numbers are an owner decision (O4). |
+| Limits | Per-account daily cap, a global monthly spend cap enforced by reserving each request's maximum cost atomically before the provider call, request timeout, max tokens. Exact numbers are an owner decision (O4). |
 | Data kept | No trip inputs or results stored. A per-account usage counter (Clerk user ID and count per day) kept 30 days. Logs carry no prompts, inputs or tokens. |
 
 ## 1. Routes and navigation (#93, #99)
@@ -46,7 +46,7 @@ Three constraints shape the design:
 
 ## 2. Clerk integration
 
-**Frontend.** Add `@clerk/nextjs` (Q12: official SDK for the framework we use; alternatives below). `clerkMiddleware` runs only on the account routes through the middleware `matcher`, so public routes never touch Clerk. Configuration comes from the environment:
+**Frontend.** Add `@clerk/nextjs` (Q12: official SDK for the framework we use; alternatives below). `clerkMiddleware`'s `matcher` covers exactly `/`, `/login`, `/home`, `/budget` and `/api/budget`. `/` must be in it: the redirect calls `auth()`, which Clerk only allows on routes its middleware covers. `/` renders nothing and loads no Clerk script. Other public routes are outside the matcher and never touch Clerk. Configuration comes from the environment:
 
 - `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` (public by design), `CLERK_SECRET_KEY` (secret, server only).
 - `NEXT_PUBLIC_CLERK_SIGN_IN_URL=/login`, fallback redirect `/home`.
@@ -125,7 +125,9 @@ class EstimateProvider(Protocol):
 ## 6. Limits and spend control (#98)
 
 - **Per account:** N estimates per UTC day (O4, proposed 20). Counter in PostgreSQL, table `estimate_usage(subject text, day date, count int, primary key(subject, day))`, incremented in the same transaction that admits the request. Over limit → `429 limit_reached` before the provider call.
-- **Global monthly cap:** the API keeps a running sum of cost (tokens × the configured price for the model) in `estimate_spend(month, cost_microdollars)`. At the cap (O4, proposed $20/month) every request returns `503 provider_unavailable` with a "paused" message until the month rolls over or the owner raises the cap. The owner should also set the same hard limit in the vendor's billing console as a second guard.
+- **Global monthly cap (O4, proposed $20/month), enforced by reservation.** A check against costs already incurred is not a ceiling: concurrent requests from different accounts could all pass it. So before each provider call the API reserves the request's **maximum** cost, which is `(input token ceiling × input price + max_tokens × output price) × (1 + retries)`, in one atomic statement on `estimate_spend(month, spent_microdollars, reserved_microdollars)`:
+  `UPDATE estimate_spend SET reserved = reserved + :max WHERE month = :m AND spent + reserved + :max <= :cap`.
+  No row updated → `503 provider_unavailable` with a "paused" message, and no provider call. After the call, success or failure, one statement moves the reservation into `spent` at the actual token cost and releases the rest. A reservation left by a crashed request is released by the daily worker job after 10 minutes. With this, total spend can never pass the cap. The owner should also set the same hard limit in the vendor's billing console as a second guard.
 - Concurrency: one in-flight estimate per account (second request → 429).
 
 ## 7. Privacy, retention and logging
@@ -133,7 +135,7 @@ class EstimateProvider(Protocol):
 - **Stored:** `estimate_usage` (Clerk subject, day, count), deleted after 30 days by a daily worker job; `estimate_spend` (month, cost), no identity. Trip inputs and results are **not** stored in this release.
 - **Logs and traces** (shared JSON logger, trace ID): estimate ID, outcome code, model, prompt version, token counts, latency, cost. Never the token, the subject in clear, the prompt, the origin, dates or the response. Where a log needs to correlate an account, it uses a keyed hash of the subject (`ACCOUNT_LOG_HASH_KEY`).
 - **Vendor retention:** use an API account whose terms exclude training on API data (the default for the three candidates' paid APIs); request zero data retention only if the owner wants it, since it can restrict models.
-- **Cookies notice.** The footer line "This site doesn't use cookies or analytics…" stays true for public pages only. Account pages need their own short notice that sign-in uses Clerk cookies. The exact copy is a product decision (P4).
+- **Cookies notice.** Once sign-in exists, the footer line "This site doesn't use cookies or analytics, and the trip planner keeps your answers in your browser." is no longer true site-wide: Clerk's session cookie is set on the account routes and a signed-in browser sends it with every same-origin request, public pages included. The footer must change in T0023, in the same PR that adds Clerk, to copy that is accurate on every page, for example "Khondi uses cookies only to keep you signed in. No analytics." The claim we can still make is narrower: public pages load no Clerk code and work without signing in. The exact wording is a product decision (P4), and T0023 does not merge until it is decided. Tests that assert the old sentence are updated with it.
 
 ## 8. Configuration and secrets
 
@@ -160,10 +162,10 @@ The `/budget` page reuses the T0017 tokens, `.container`, `LinkButton` and the `
 
 | Layer | What it proves |
 | --- | --- |
-| pytest unit | input validation edges; redirect allow-list; cents rounding and summing; every typed error; usage counter and monthly cap; provider never called on 401/422/429 |
+| pytest unit | input validation edges; redirect allow-list; cents rounding and summing; every typed error; usage counter; spend reservation (concurrent requests near the cap never exceed it, release on failure, stale-reservation cleanup); provider never called on 401/422/429 or a failed reservation |
 | pytest with fixture provider | malformed output → one retry → `estimate_incomplete`; timeout and 429 → `provider_unavailable`; spend accounting |
 | Vitest | response parser, redirect validation, form state machine |
-| Playwright (no Clerk) | public pages still make no remote request and set no cookie; `/` and `/home` redirect signed-out visitors to `/login`; `/api/budget` returns 401 signed out |
+| Playwright (no Clerk) | public pages still make no remote request, set no cookie for a signed-out visitor and show the new footer copy; `/` and `/home` redirect signed-out visitors to `/login`; `/api/budget` returns 401 signed out |
 | Playwright (Clerk dev instance, after O1) | sign-in → `/home`; signed-in `/` and `/login` → `/home`; Home navigation intact; `/budget` full flow with the fixture provider; sign-out → `/login`; expired session; keyboard only; 320px; axe in each state |
 | Live smoke (separately authorized) | one real call per release through the chosen vendor, cost logged |
 
@@ -177,14 +179,14 @@ Each task gets a short spec under this ADR. Backend tasks can start right after 
 | --- | --- | --- | --- |
 | T0021 | #97 | `EstimateProvider` port, fixture adapter, prompt v1, schemas | ADR |
 | T0022 | #98 | `POST /v1/budget-estimates`: JWT dependency (test keys), validation, usage and spend tables (migration), cents math, typed errors | T0021 |
-| T0023 † | #93 | `@clerk/nextjs`, account layout, `/login`, `/home` move, `/` redirect, sign-out, redirect allow-list, nav and test updates | O1, O2, P4 |
+| T0023 † | #93 | `@clerk/nextjs`, middleware on `/` and account routes, account layout, `/login`, `/home` move, `/` redirect, sign-out, redirect allow-list, site-wide footer copy, nav and test updates | O1, O2, P4 |
 | T0024 † | #99 | `/budget` form and results, `/api/budget` route handler, all UI states | T0022 contract, T0023 |
 | T0025 | #97 | Vendor adapter after the bake-off | O3 |
 | T0026 † | #96 | Full signed-in E2E suite, release QA, live smoke | all above, live-smoke authorization |
 
 ## Owner decisions requested
 
-- **O0 · Approve this ADR v1** (merge the PR). This approves the design only.
+- **O0 · Approve this ADR v2** (merge the PR). This approves the design only.
 - **O1 · Clerk account.** Create a Clerk application (development instance first), confirm the plan and pricing, and put the keys in the local `.env` and in GitHub Actions secrets `CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY`. Do not paste keys into chat or issues.
 - **O2 · Sign-in methods.** Proposed: email verification code only. Add Google sign-in? (Adds an OAuth app and Google's consent screen.)
 - **O3 · AI provider.** Approve the bake-off (under $5 spend) and provide one API key per candidate vendor you are willing to use, or name the vendor up front and skip the bake-off.
@@ -197,4 +199,4 @@ Deployment of any of this, and any paid call outside the bake-off and the per-re
 - **P1 · What the estimate means.** This ADR treats the numbers as an AI estimate with stated assumptions, clearly labeled, never a price. Confirm that is acceptable for the release, since live quotes (#14) are out of scope.
 - **P2 · Destinations.** New Orleans only in this release, as #94 says, with any US origin. Confirm.
 - **P3 · `/plan` and `/budget`.** Should the public demo invite visitors to sign in for a live estimate, or stay separate?
-- **P4 · Cookie and sign-in copy.** Wording for the account pages' notice, and whether the site-wide footer line changes.
+- **P4 · Cookie copy.** The site-wide footer line must change when sign-in ships (section 7). Approve its new wording. Blocks T0023.
