@@ -27,6 +27,6 @@ One line per task. Updated in the same commit as each handoff file. The PR label
 | [T0027](T0027-about-restyle/) | About page restyle (#55, #59) | merged | #102 (delegated) | #102 | `07-merge-record.md` |
 | [T0021](T0021-estimate-provider/) | Estimate provider port and fixture adapter (#97) | merged | ADR-0002 v2 (#100) | #103 | `05-merge-record.md` |
 | [T0022](T0022-estimate-api/) | Protected budget estimate API (#98) | merged (#104, #105) | ADR-0002 v2 (#100) | #104, #105 | `12-merge-record.md` |
-| [T0023](T0023-clerk-sign-in/) | Clerk sign-in, /login, /home and the / redirect (#93) | in-progress (spec v2) | ADR-0002 v2 (#100); owner decisions on #95 | None | `04-spec-addendum-v2.md` |
+| [T0023](T0023-clerk-sign-in/) | Clerk sign-in, /login, /home and the / redirect (#93) | needs-claude-review | ADR-0002 v2 (#100); owner decisions on #95 | #106 | `05-codex-handoff.md` |
 
 States: `awaiting-plan-approval`, `in-progress`, `needs-claude-review`, `needs-rework`, `ready-to-merge`, `needs-owner-approval`, `blocked`, `merged`, `cancelled`. An issue is closed only after its PR merged and the post-merge `e2e` job on `main` passed. Older task folders may say `ready-for-phil`; that state was retired on 2026-11-23 ([D0001](../decisions/D0001-claude-merges-code.md)).
