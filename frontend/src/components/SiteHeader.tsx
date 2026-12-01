@@ -43,7 +43,7 @@ export function SiteHeader(): React.ReactElement {
       }}
     >
       <div className={`container ${styles.inner}`}>
-        <Link className={styles.brand} href="/" prefetch={false} onNavigate={closeMenu}>
+        <Link className={styles.brand} href="/home" prefetch={false} onNavigate={closeMenu}>
           <BrandMark />
           <span>
             Khondi

@@ -384,7 +384,12 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run e2e
+      - run: npm run e2e -- --grep @keyless
+      - run: npm run test:client-bundle
+      - run: npm run e2e -- --grep-invert @keyless
+        env:
+          CLERK_PUBLISHABLE_KEY: ${{ secrets.CLERK_PUBLISHABLE_KEY }}
+          CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

@@ -1,3 +1,4 @@
+import { signedInTest } from "./clerk-fixtures";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -168,9 +169,9 @@ test("completes the flow by keyboard without background requests", async ({ page
   })).toEqual([]);
 });
 
-test("links all entry CTAs and fits the 320px viewport with a 44px header target", async ({ page }) => {
+signedInTest("links all entry CTAs and fits the 320px viewport with a 44px header target", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
-  for (const path of ["/", "/about", examplePath, "/plan"]) {
+  for (const path of ["/home", "/about", examplePath, "/plan"]) {
     await page.goto(path);
     await expectNoOverflow(page);
     await page.getByRole("button", { name: "Menu" }).click();
@@ -179,7 +180,7 @@ test("links all entry CTAs and fits the 320px viewport with a 44px header target
     expect(box?.width).toBeGreaterThanOrEqual(44);
     expect(box?.height).toBeGreaterThanOrEqual(44);
   }
-  await page.goto("/");
+  await page.goto("/home");
   await page.getByRole("button", { name: "Menu" }).click();
   await page.getByRole("banner").getByRole("link", { name: "Start planning" }).click();
   await expect(page).toHaveURL(/\/plan$/);

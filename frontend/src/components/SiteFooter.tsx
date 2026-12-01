@@ -15,7 +15,7 @@ export function SiteFooter(): React.ReactElement {
             ))}
           </ul>
         </nav>
-        <p>This site doesn&apos;t use cookies or analytics, and the trip planner keeps your answers in your browser.</p>
+        <p>Khondi uses cookies only to keep you signed in. No analytics.</p>
         <p>© 2026 Khondi</p>
       </div>
     </footer>

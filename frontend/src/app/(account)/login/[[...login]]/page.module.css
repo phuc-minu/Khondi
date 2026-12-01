@@ -1,0 +1,12 @@
+.login {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  padding-block: var(--space-6);
+}
+
+.card {
+  width: min(100%, 25rem);
+  max-width: 100%;
+  min-width: 0;
+}
