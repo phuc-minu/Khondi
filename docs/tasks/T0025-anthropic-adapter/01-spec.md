@@ -73,7 +73,7 @@ Real AI estimates from Claude, behind the existing `EstimateProvider` port, with
 
 ## Owner actions (hard boundary; not done by agents)
 1. Create a Claude Console workspace (for example `khondi-dev`) with a monthly spend limit at or below the O4 cap.
-2. Create a temporary API key there and put it only in the repo-root `.env` as `ANTHROPIC_API_KEY`.
+2. Create a service account for the app (for example `khondi-api`, organization role `developer`, never `admin`), and a temporary API key linked to that service account and limited to the `khondi-dev` workspace (for example `khondi-api-comparison`). Do not use an Admin API key. Put the key only in the repo-root `.env` as `ANTHROPIC_API_KEY`. If creating a service account is not possible, a workspace key is an acceptable fallback for the comparison. The later federation rule targets the same service account.
 3. Approve the comparison spend of **at most $5** (approving this spec approves it), run the one command, and share the printed report. Delete or rotate the key afterwards if you like.
 4. Later, with separate approval: Workload Identity Federation for the hosted app and CI.
 
