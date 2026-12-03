@@ -6,7 +6,7 @@ const accountMiddleware = clerkMiddleware(async (auth, request) => {
   const { pathname, searchParams } = request.nextUrl;
   const { userId } = await auth();
   if (pathname === "/") return NextResponse.redirect(new URL(userId ? "/home" : "/login", request.url));
-  if (pathname === "/home" && !userId) {
+  if ((pathname === "/home" || pathname === "/budget") && !userId) {
     const login = new URL("/login", request.url);
     login.searchParams.set("redirect_url", pathname);
     return NextResponse.redirect(login);
@@ -18,6 +18,11 @@ const accountMiddleware = clerkMiddleware(async (auth, request) => {
 
 export function middleware(request: NextRequest, event: NextFetchEvent) {
   if (!process.env.CLERK_PUBLISHABLE_KEY?.trim() || !process.env.CLERK_SECRET_KEY?.trim()) {
+    if (request.nextUrl.pathname === "/api/budget") {
+      return NextResponse.json({ code: "auth_not_configured", message: "Sign-in is not configured." }, {
+        status: 503, headers: { "Cache-Control": "no-store" },
+      });
+    }
     return NextResponse.rewrite(new URL("/sign-in-unavailable", request.url), {
       status: 503,
       headers: { "Cache-Control": "no-store" },
@@ -26,4 +31,4 @@ export function middleware(request: NextRequest, event: NextFetchEvent) {
   return accountMiddleware(request, event);
 }
 
-export const config = { matcher: ["/", "/login/:path*", "/home"] };
+export const config = { matcher: ["/", "/login/:path*", "/home", "/budget", "/api/budget"] };

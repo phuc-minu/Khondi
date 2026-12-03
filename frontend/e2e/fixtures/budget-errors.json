@@ -1,0 +1,85 @@
+[
+  {
+    "status": 401,
+    "body": {
+      "code": "unauthenticated",
+      "message": "A valid session is required."
+    }
+  },
+  {
+    "status": 503,
+    "body": {
+      "code": "auth_not_configured",
+      "message": "Sign-in verification is not configured."
+    }
+  },
+  {
+    "status": 422,
+    "body": {
+      "code": "invalid_input",
+      "message": "Check the trip details.",
+      "fields": [
+        {
+          "field": "origin",
+          "message": "Origin is invalid."
+        }
+      ]
+    }
+  },
+  {
+    "status": 429,
+    "body": {
+      "code": "limit_reached",
+      "message": "The daily estimate limit was reached.",
+      "reason": "daily",
+      "resets_at": "2026-12-04T00:00:00+00:00"
+    }
+  },
+  {
+    "status": 429,
+    "body": {
+      "code": "limit_reached",
+      "message": "An estimate is already running.",
+      "reason": "in_flight"
+    }
+  },
+  {
+    "status": 503,
+    "body": {
+      "code": "provider_unavailable",
+      "message": "Estimates are paused.",
+      "reason": "paused"
+    }
+  },
+  {
+    "status": 503,
+    "body": {
+      "code": "provider_unavailable",
+      "message": "The estimate provider is unavailable.",
+      "reason": "timeout"
+    }
+  },
+  {
+    "status": 503,
+    "body": {
+      "code": "provider_unavailable",
+      "message": "The estimate provider is unavailable.",
+      "reason": "rate_limited"
+    }
+  },
+  {
+    "status": 503,
+    "body": {
+      "code": "provider_unavailable",
+      "message": "Estimates are temporarily unavailable.",
+      "reason": "unavailable"
+    }
+  },
+  {
+    "status": 502,
+    "body": {
+      "code": "estimate_incomplete",
+      "message": "An estimate could not be completed."
+    }
+  }
+]

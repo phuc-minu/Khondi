@@ -26,6 +26,7 @@ export default function Home(): React.ReactElement {
           <div className={styles.actions}>
             <LinkButton href="/plan" variant="primary" prefetch={false}>Start planning</LinkButton>
             <LinkButton href={example} variant="secondary">See example trip</LinkButton>
+            <LinkButton href="/budget" variant="secondary" prefetch={false}>Get an AI trip estimate</LinkButton>
           </div>
         </div>
         <div className={styles.heroArt} aria-hidden="true">

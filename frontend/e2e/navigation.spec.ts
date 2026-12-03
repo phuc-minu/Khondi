@@ -3,6 +3,7 @@ import { signedInTest as test } from "./clerk-fixtures";
 
 const headings: Readonly<Record<string, string>> = {
   "/home": "Plan the right trip for your budget",
+  "/budget": "Get an AI trip estimate",
   "/about": "About Khondi",
   "/trips/new-orleans-example": "New Orleans for $3,000",
   "/plan": "Start planning",

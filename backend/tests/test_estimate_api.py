@@ -16,6 +16,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
+from test_budget_contract import assert_budget_error_contract
 
 from khondi_api.estimates.fixture import FixtureEstimateProvider
 from khondi_api.estimates.routes import get_provider
@@ -132,6 +133,7 @@ def test_auth_precedes_body(
             response = client.post(PATH, content=b"invalid-json")
         assert response.status_code == status
         assert response.json()["code"] == code
+        assert_budget_error_contract(response)
     finally:
         get_settings.cache_clear()
 
@@ -190,6 +192,7 @@ def test_rejected_requests_do_not_write_or_call_provider(
             assert response.status_code == 422
             assert response.json()["code"] == "invalid_input"
             assert response.json()["fields"]
+            assert_budget_error_contract(response)
             for submitted in (
                 "private-extra-field",
                 "private-value",
@@ -297,6 +300,7 @@ def test_daily_limit_and_retention(database: str, private_key: rsa.RSAPrivateKey
     )
     assert response.status_code == 429
     assert response.json()["reason"] == "daily"
+    assert_budget_error_contract(response)
     assert datetime.fromisoformat(response.json()["resets_at"]) == midnight
     assert fake.calls == 20
     assert asyncio.run(fetch_value(database, "SELECT sum(count) FROM estimate_usage")) == 20
@@ -326,6 +330,7 @@ def test_inflight_lock_and_takeover(database: str, private_key: rsa.RSAPrivateKe
                 second = await client.post(PATH, json=trip(), headers=header)
                 assert second.status_code == 429
                 assert second.json()["reason"] == "in_flight"
+                assert_budget_error_contract(second)
             finally:
                 fake.release.set()
                 assert (await first).status_code == 200
@@ -376,6 +381,7 @@ def test_monthly_cap_and_expired_reservations(
                     response = await next(completed)
                     assert response.status_code == 503
                     assert response.json()["reason"] == "paused"
+                    assert_budget_error_contract(response)
                 assert (
                     await fetch_value(
                         database,
@@ -454,6 +460,8 @@ def test_provider_result_and_settlement(
         response = client.post(PATH, json=trip(), headers=bearer(private_key))
     assert response.status_code == status
     assert response.json().get("code") == code
+    if code:
+        assert_budget_error_contract(response)
     if status == 503:
         assert response.json()["reason"] == scenario
     assert fake.calls == calls

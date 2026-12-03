@@ -1,0 +1,48 @@
+import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+
+const fixture = async (name) => JSON.parse(await readFile(new URL(`./fixtures/${name}.json`, import.meta.url), "utf8"));
+const estimate = await fixture("budget-estimate");
+const errors = await fixture("budget-errors");
+const cases = new Map([
+  ["Fixture unauthenticated", "unauthenticated"],
+  ["Fixture auth not configured", "auth_not_configured"],
+  ["Fixture invalid input", "invalid_input"],
+  ["Fixture daily limit", "daily"],
+  ["Fixture in flight", "in_flight"],
+  ["Fixture paused", "paused"],
+  ["Fixture timeout", "timeout"],
+  ["Fixture rate limit", "rate_limited"],
+  ["Fixture unavailable", "unavailable"],
+  ["Fixture malformed", "estimate_incomplete"],
+  ["Fixture bad schema", "estimate_incomplete"],
+]);
+
+createServer(async (request, response) => {
+  function send(status, body) {
+    response.writeHead(status, { "content-type": "application/json" });
+    response.end(JSON.stringify(body));
+  }
+  if (request.method !== "POST" || request.url !== "/v1/budget-estimates") {
+    send(404, {});
+    return;
+  }
+  if (!/^Bearer \S+$/.test(request.headers.authorization ?? "")) {
+    const denied = errors.find(({ body }) => body.code === "unauthenticated");
+    send(denied.status, denied.body);
+    return;
+  }
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  const { origin, budget_usd } = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  const match = cases.get(origin);
+  const failure = errors.find(({ body }) => match === (body.reason ?? body.code));
+  if (failure) {
+    send(failure.status, failure.body);
+    return;
+  }
+  const budget_cents = budget_usd * 100;
+  const difference_cents = budget_cents - estimate.total_cents;
+  const status = difference_cents > 0 ? "under" : difference_cents < 0 ? "over" : "on";
+  send(200, { ...estimate, budget_cents, difference_cents, status });
+}).listen(4304, "::1");
