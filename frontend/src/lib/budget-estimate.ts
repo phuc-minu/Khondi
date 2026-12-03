@@ -1,0 +1,95 @@
+import { z } from "zod";
+
+const chicago = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit",
+});
+const dayMs = 86_400_000;
+const date = z.iso.date({ error: "Enter a valid date." });
+
+export function estimateRequest(now = new Date()) {
+  return z.strictObject({
+    origin: z.string().trim().refine((value) => {
+      const length = [...value].length;
+      return length >= 2 && length <= 80;
+    }, "Enter a U.S. city or airport using 2 to 80 characters."),
+    destination: z.literal("new-orleans"),
+    start_date: date,
+    end_date: date,
+    adults: wholeNumber(1, 8, "Enter 1 to 8 adults."),
+    children: wholeNumber(0, 6, "Enter 0 to 6 children."),
+    budget_usd: wholeNumber(100, 100_000, "Enter a budget from $100 to $100,000 in whole dollars."),
+  }).superRefine((trip, context) => {
+    const start = Date.parse(trip.start_date);
+    const parts = chicago.formatToParts(now);
+    const part = (type: string) => parts.find((item) => item.type === type)?.value;
+    const today = Date.parse(`${part("year")}-${part("month")}-${part("day")}`);
+    const nights = (Date.parse(trip.end_date) - start) / dayMs;
+    if (start < today || start > today + 365 * dayMs) {
+      context.addIssue({ code: "custom", path: ["start_date"], message: "Choose a start date within the next 365 days." });
+    }
+    if (Number.isFinite(nights) && (nights < 1 || nights > 14)) {
+      context.addIssue({ code: "custom", path: ["end_date"], message: "Choose a trip of 1 to 14 nights." });
+    }
+  });
+}
+
+function wholeNumber(min: number, max: number, error: string) {
+  return z.number({ error }).int({ error }).min(min, { error }).max(max, { error });
+}
+
+const categories = ["Flights", "Lodging", "Food", "Local transport", "Activities", "Other"] as const;
+const shortText = z.string().refine((value) => value.length > 0 && [...value].length <= 200);
+const timestamp = z.iso.datetime({ offset: true });
+const cents = z.number().int().nonnegative();
+export const budgetEstimate = z.strictObject({
+  estimate_id: z.uuid(),
+  currency: z.literal("USD"),
+  budget_cents: cents,
+  lines: z.array(z.strictObject({ category: z.enum(categories), amount_cents: cents, basis: shortText }))
+    .length(categories.length).refine((lines) => new Set(lines.map((line) => line.category)).size === categories.length),
+  total_cents: cents,
+  difference_cents: z.number().int(),
+  status: z.enum(["under", "on", "over"]),
+  assumptions: z.array(shortText).min(1).max(8),
+  not_included: z.array(shortText).max(8),
+  generated_at: timestamp,
+  label: z.literal("AI estimate. Not a quote, a booking or a live price."),
+});
+
+const field = z.enum(["body", "origin", "destination", "start_date", "end_date", "adults", "children", "budget_usd"]);
+const message = z.string().min(1);
+export const budgetError = z.discriminatedUnion("code", [
+  z.strictObject({ code: z.literal("unauthenticated"), message }),
+  z.strictObject({ code: z.literal("auth_not_configured"), message }),
+  z.strictObject({ code: z.literal("invalid_input"), message: message.optional(), fields: z.array(z.strictObject({ field, message })) }),
+  z.discriminatedUnion("reason", [
+    z.strictObject({ code: z.literal("limit_reached"), message, reason: z.literal("daily"), resets_at: timestamp }),
+    z.strictObject({ code: z.literal("limit_reached"), message, reason: z.literal("in_flight") }),
+  ]),
+  z.strictObject({ code: z.literal("provider_unavailable"), message, reason: z.enum(["paused", "timeout", "rate_limited", "unavailable"]) }),
+  z.strictObject({ code: z.literal("estimate_incomplete"), message }),
+]);
+export type BudgetError = z.infer<typeof budgetError>;
+export type BudgetEstimate = z.infer<typeof budgetEstimate>;
+
+const errorStatus = {
+  unauthenticated: 401, auth_not_configured: 503, invalid_input: 422,
+  limit_reached: 429, provider_unavailable: 503, estimate_incomplete: 502,
+};
+
+export function upstreamAnswer(status: number, payload: unknown) {
+  if (status === 200) return budgetEstimate.safeParse(payload).data;
+  const error = budgetError.safeParse(payload).data;
+  if (error?.message && errorStatus[error.code] === status) return error;
+}
+
+export const unavailable = {
+  code: "provider_unavailable", reason: "unavailable", message: "The estimate service is unavailable right now.",
+} satisfies BudgetError;
+
+export function fieldErrors(issues: readonly z.core.$ZodIssue[]): Extract<BudgetError, { code: "invalid_input" }>["fields"] {
+  return issues.map((issue) => ({
+    field: field.safeParse(issue.path[0]).data ?? "body",
+    message: issue.path.length ? issue.message : "Check the trip details.",
+  }));
+}

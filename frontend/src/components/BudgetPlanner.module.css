@@ -1,0 +1,18 @@
+.page {
+  max-width: 52rem;
+  margin-inline: auto;
+  padding-block: var(--space-6) var(--space-7);
+}
+
+.page h1 { margin: 0 0 var(--space-4); font-weight: 400; }
+.costs { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.costs caption { text-align: start; margin-bottom: var(--space-2); }
+.costs th, .costs td {
+  text-align: start;
+  vertical-align: top;
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+}
+.costs thead th:first-child { width: 28%; }
+.costs thead th:nth-child(2) { width: 26%; }
+.costs tfoot { background: var(--color-surface-subtle); }

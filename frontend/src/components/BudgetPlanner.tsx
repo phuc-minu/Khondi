@@ -1,0 +1,186 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  budgetError, estimateRequest, fieldErrors, unavailable, upstreamAnswer,
+  type BudgetError, type BudgetEstimate,
+} from "../lib/budget-estimate";
+import { formatUsdCents } from "../lib/money";
+import { LinkButton } from "./LinkButton";
+import buttons from "./LinkButton.module.css";
+import shared from "./BudgetStarter.module.css";
+import styles from "./BudgetPlanner.module.css";
+
+const fields = {
+  origin: { label: "Leaving from (U.S. city or airport)", type: "text", initial: "" },
+  start_date: { label: "Start date", type: "date", initial: "" },
+  end_date: { label: "End date", type: "date", initial: "" },
+  adults: { label: "Adults", type: "number", initial: "2" },
+  children: { label: "Children", type: "number", initial: "0" },
+  budget_usd: { label: "Your total budget (USD)", type: "number", initial: "" },
+} as const;
+const fieldNames = ["origin", "start_date", "end_date", "adults", "children", "budget_usd"] as const;
+
+function EstimateDetails({ estimate }: { estimate: BudgetEstimate }) {
+  const difference = formatUsdCents(Math.abs(estimate.difference_cents));
+  return (
+    <>
+      <table className={styles.costs}>
+        <caption>Estimated trip costs</caption>
+        <thead><tr><th scope="col">Category</th><th scope="col">Amount</th><th scope="col">Basis</th></tr></thead>
+        <tbody>
+          {estimate.lines.map((line) => (
+            <tr key={line.category}>
+              <th scope="row">{line.category}</th>
+              <td>{formatUsdCents(line.amount_cents)}</td>
+              <td>{line.basis}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr><th scope="row">Estimated trip total</th><td>{formatUsdCents(estimate.total_cents)}</td><td>{estimate.label}</td></tr>
+        </tfoot>
+      </table>
+      <p><strong>{estimate.status === "on" ? "On budget" : `${estimate.status === "under" ? "Under" : "Over"} budget by ${difference}`}</strong></p>
+      <h3>Assumptions</h3>
+      <ul>{estimate.assumptions.map((text, index) => <li key={index}>{text}</li>)}</ul>
+      <h3>Not included</h3>
+      {estimate.not_included.length > 0
+        ? <ul>{estimate.not_included.map((text, index) => <li key={index}>{text}</li>)}</ul>
+        : <p>No exclusions were listed.</p>}
+    </>
+  );
+}
+
+function failureMessage(error: BudgetError) {
+  switch (error.code) {
+    case "unauthenticated": return "Your session has ended. Sign in again to get your estimate.";
+    case "invalid_input": return "Check the trip details.";
+    case "limit_reached": return error.reason === "daily"
+      ? "You've reached today's estimate limit."
+      : "An estimate is already running. Wait for it to finish, then try again.";
+    case "provider_unavailable": return error.reason === "paused"
+      ? "Estimates are paused for now. Please try again later."
+      : unavailable.message;
+    case "auth_not_configured": return unavailable.message;
+    case "estimate_incomplete": return "We couldn't complete this estimate.";
+  }
+}
+
+export function BudgetPlanner(): React.ReactElement {
+  const [values, setValues] = useState<Record<(typeof fieldNames)[number], string>>({
+    origin: fields.origin.initial, start_date: fields.start_date.initial, end_date: fields.end_date.initial,
+    adults: fields.adults.initial, children: fields.children.initial, budget_usd: fields.budget_usd.initial,
+  });
+  const [pending, setPending] = useState(false);
+  const [outcome, setOutcome] = useState<BudgetEstimate | BudgetError>();
+  const notice = useRef<HTMLParagraphElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const originInput = useRef<HTMLInputElement>(null);
+  const result = outcome && "lines" in outcome ? outcome : undefined;
+  const error = outcome && "code" in outcome ? outcome : undefined;
+  const retry = error && (
+    error.code === "estimate_incomplete" || error.code === "auth_not_configured" ||
+    (error.code === "provider_unavailable" && error.reason !== "paused")
+  );
+
+  useEffect(() => {
+    if (result) heading.current?.focus();
+    if (error) notice.current?.focus();
+  }, [result, error]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const trip = estimateRequest().safeParse({
+      ...values, destination: "new-orleans", adults: Number(values.adults),
+      children: values.children === "" ? NaN : Number(values.children), budget_usd: Number(values.budget_usd),
+    });
+    if (!trip.success) {
+      setOutcome({ code: "invalid_input", fields: fieldErrors(trip.error.issues) });
+      return;
+    }
+
+    setOutcome(undefined);
+    setPending(true);
+    try {
+      const response = await fetch("/api/budget", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(trip.data),
+      });
+      const payload: unknown = await response.json();
+      const localError = response.status === 422 ? budgetError.safeParse(payload).data : undefined;
+      setOutcome(upstreamAnswer(response.status, payload) ?? (localError?.code === "invalid_input" ? localError : unavailable));
+    } catch (failure) {
+      if (!(failure instanceof TypeError || failure instanceof SyntaxError)) throw failure;
+      setOutcome(unavailable);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <article className={styles.page}>
+      <h1>Get an AI trip estimate</h1>
+      <div className={shared.starter}>
+        <p className="visually-hidden" role="status">{pending ? "Getting your estimate…" : ""}</p>
+        <form hidden={Boolean(result)} aria-busy={pending} noValidate autoComplete="off" onSubmit={submit}>
+          <p>Destination: New Orleans, Louisiana</p>
+          {error && <p ref={notice} tabIndex={-1} role="alert" className={shared.error}>
+            {failureMessage(error)}
+            {error.code === "invalid_input" && <span className="visually-hidden">
+              {" "}{error.fields.map((issue) => issue.message).join(" ")}
+            </span>}
+            {error.code === "limit_reached" && error.reason === "daily" && (
+              <> Try again after <time dateTime={error.resets_at}>{new Date(error.resets_at).toLocaleString()}</time>.</>
+            )}
+          </p>}
+          <fieldset className={shared.fields} disabled={pending} aria-label="Trip details">
+            {fieldNames.map((name) => {
+              const field = fields[name];
+              const id = `budget-${name}`;
+              const message = error?.code === "invalid_input" && error.fields.find((issue) => issue.field === name)?.message;
+              return (
+                <InputField key={name} id={id} field={field} message={message || undefined}
+                  value={values[name]} inputRef={name === "origin" ? originInput : undefined}
+                  onChange={(value) => setValues({ ...values, [name]: value })} />
+              );
+            })}
+            <p>Khondi sends your trip details to an AI provider to generate your estimate.</p>
+            <div className={shared.actions}>
+              <button type="submit" className={`${buttons.button} ${buttons.primary}`}>
+                {pending ? "Getting your estimate…" : "Get my estimate"}
+              </button>
+              {retry && <button type="submit" className={`${buttons.button} ${buttons.secondary}`}>Try again</button>}
+              {error?.code === "unauthenticated" && <LinkButton href="/login?redirect_url=%2Fbudget" variant="secondary" prefetch={false}>Sign in again</LinkButton>}
+            </div>
+          </fieldset>
+        </form>
+        {result && <>
+          <h2 ref={heading} tabIndex={-1}>Your estimate</h2>
+          <EstimateDetails estimate={result} />
+          <button type="button" className={`${buttons.button} ${buttons.secondary}`} onClick={() => {
+            setOutcome(undefined);
+            requestAnimationFrame(() => originInput.current?.focus());
+          }}>Change trip details</button>
+        </>}
+      </div>
+      <noscript><p>JavaScript is required to get an estimate.</p></noscript>
+    </article>
+  );
+}
+
+function InputField({ id, field, message, value, inputRef, onChange }: {
+  id: string;
+  field: (typeof fields)[keyof typeof fields];
+  message: string | undefined;
+  value: string;
+  inputRef: React.Ref<HTMLInputElement> | undefined;
+  onChange: (value: string) => void;
+}) {
+  return <>
+    <label htmlFor={id}>{field.label}</label>
+    <input id={id} ref={inputRef} type={field.type} value={value} required onChange={(event) => onChange(event.target.value)}
+      aria-invalid={message ? true : undefined} aria-describedby={message ? `${id}-error` : undefined} />
+    {message && <p id={`${id}-error`} className={shared.error}>{message}</p>}
+  </>;
+}
