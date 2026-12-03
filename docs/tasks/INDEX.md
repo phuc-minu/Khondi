@@ -29,5 +29,6 @@ One line per task. Updated in the same commit as each handoff file. The PR label
 | [T0022](T0022-estimate-api/) | Protected budget estimate API (#98) | merged (#104, #105) | ADR-0002 v2 (#100) | #104, #105 | `12-merge-record.md` |
 | [T0023](T0023-clerk-sign-in/) | Clerk sign-in, /login, /home and the / redirect (#93) | merged | ADR-0002 v2 (#100); owner decisions on #95 | #106 | `09-merge-record.md` |
 | [T0024](T0024-budget-page/) | Signed-in budget page /budget and /api/budget (#99) | merged | ADR-0002 v2 (#100); P1–P3 on #94 | #107 | `07-merge-record.md` |
+| [T0025](T0025-anthropic-adapter/) | Claude estimate adapter and model comparison (#97) | awaiting-plan-approval | spec v1 (owner approval in session) | (draft PR) | `01-spec.md` |
 
 States: `awaiting-plan-approval`, `in-progress`, `needs-claude-review`, `needs-rework`, `ready-to-merge`, `needs-owner-approval`, `blocked`, `merged`, `cancelled`. An issue is closed only after its PR merged and the post-merge `e2e` job on `main` passed. Older task folders may say `ready-for-phil`; that state was retired on 2026-11-23 ([D0001](../decisions/D0001-claude-merges-code.md)).
