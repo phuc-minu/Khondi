@@ -9,6 +9,7 @@ export default defineConfig({
     {
       command: process.env.E2E_USE_EXISTING_BUILD === "1" ? "npm run start" : "npm run build && npm run start",
       port: 3000,
+      reuseExistingServer: !process.env.CI,
       env: { ENVIRONMENT: "ci", API_BASE_URL: estimateStubUrl },
     },
   ],

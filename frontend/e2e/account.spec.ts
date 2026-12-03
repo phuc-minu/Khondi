@@ -1,7 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect } from "@playwright/test";
-import { configuredTest, signedInTest } from "./clerk-fixtures";
-import { testEmail } from "./clerk.setup";
+import { completeEmailCodeSignIn, configuredTest, signedInTest } from "./clerk-fixtures";
 
 const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
@@ -19,10 +18,7 @@ configuredTest("redirects signed-out visitors and shows Clerk sign-in", async ({
 
 configuredTest("email-code sign-in lands on Home", async ({ page }) => {
   await page.goto("/login?redirect_url=https://evil.example");
-  await page.getByLabel("Email address").fill(testEmail);
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await page.locator('input[autocomplete="one-time-code"]').first().focus();
-  await page.keyboard.type("424242");
+  await completeEmailCodeSignIn(page);
   await expect(page).toHaveURL("/home");
 });
 

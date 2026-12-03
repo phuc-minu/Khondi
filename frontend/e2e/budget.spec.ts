@@ -1,7 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { configuredTest, signedInTest } from "./clerk-fixtures";
-import { testEmail } from "./clerk.setup";
+import { completeEmailCodeSignIn, configuredTest, signedInTest } from "./clerk-fixtures";
 import estimate from "./fixtures/budget-estimate.json";
 
 const login = "/login?redirect_url=%2Fbudget";
@@ -72,10 +71,7 @@ configuredTest("protects the page and API, and sign-in returns to the blank budg
   await tabTo(page, link);
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(login);
-  await page.getByLabel("Email address").fill(testEmail);
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await page.locator('input[autocomplete="one-time-code"]').first().focus();
-  await page.keyboard.type("424242");
+  await completeEmailCodeSignIn(page);
   await expect(page).toHaveURL("/budget");
   await expect(page.getByLabel(originLabel)).toBeEmpty();
   await expect(page.getByLabel(budgetLabel)).toBeEmpty();
@@ -167,12 +163,17 @@ signedInTest("renders upstream field and service errors without displaying an es
   ] as const) {
     await fillTrip(page, origin);
     await submit(page);
-    await expect(page.getByText(message, { exact: origin !== "Fixture daily limit" })).toBeVisible();
+    if (origin === "Fixture invalid input") {
+      const inlineError = page.locator("#budget-origin-error");
+      await expect(inlineError).toBeVisible();
+      await expect(inlineError).toHaveText(message);
+      await expect(page.getByLabel(originLabel)).toHaveAccessibleDescription(message);
+      await expect(page.locator("form").getByRole("alert")).toHaveText(`Check the trip details. ${message}`);
+    } else {
+      await expect(page.getByText(message, { exact: origin !== "Fixture daily limit" })).toBeVisible();
+    }
     await expect(page.getByRole("table")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(retry ? 1 : 0);
-    if (origin === "Fixture invalid input") {
-      await expect(page.getByLabel(originLabel)).toHaveAccessibleDescription("Origin is invalid.");
-    }
     if (origin === "Fixture daily limit") await expect(page.locator("time")).toHaveAttribute("datetime", "2026-12-04T00:00:00+00:00");
     await checkLayout(page);
   }
@@ -181,14 +182,27 @@ signedInTest("renders upstream field and service errors without displaying an es
 signedInTest("reports an expired session in the open form and keeps values in memory", async ({ page, context }) => {
   await page.goto("/budget");
   await fillTrip(page);
+  await page.getByLabel("Adults").fill("3");
+  await page.getByLabel("Children").fill("1");
   const otherTab = await context.newPage();
   await otherTab.goto("/home");
   await otherTab.getByRole("button", { name: "Sign out" }).click();
   await expect(otherTab).toHaveURL("/login");
-  await submit(page);
+  const [response] = await Promise.all([
+    page.waitForResponse((response) =>
+      new URL(response.url()).pathname === "/api/budget" && response.request().method() === "POST",
+    ),
+    submit(page),
+  ]);
+  expect(response.status()).toBe(401);
   await expect(page.getByText("Your session has ended. Sign in again to get your estimate.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Sign in again" })).toHaveAttribute("href", login);
   await expect(page.getByLabel(originLabel)).toHaveValue("SFO");
+  await expect(page.getByLabel("Start date")).toHaveValue(dateIn(2));
+  await expect(page.getByLabel("End date")).toHaveValue(dateIn(5));
+  await expect(page.getByLabel("Adults")).toHaveValue("3");
+  await expect(page.getByLabel("Children")).toHaveValue("1");
   await expect(page.getByLabel(budgetLabel)).toHaveValue("3000");
   await expect(page.getByRole("table")).toHaveCount(0);
+  await expect(page).toHaveURL("/budget");
 });
