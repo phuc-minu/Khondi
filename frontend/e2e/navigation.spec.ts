@@ -1,18 +1,19 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { signedInTest as test } from "./clerk-fixtures";
 
 const headings: Readonly<Record<string, string>> = {
-  "/": "Plan the right trip for your budget",
+  "/home": "Plan the right trip for your budget",
   "/about": "About Khondi",
   "/trips/new-orleans-example": "New Orleans for $3,000",
   "/plan": "Start planning",
 };
 
-const footerSentence = "This site doesn't use cookies or analytics, and the trip planner keeps your answers in your browser.";
+const footerSentence = "Khondi uses cookies only to keep you signed in. No analytics.";
 const approvedDisclaimers: Readonly<Record<string, string>> = {
-  "/": "We don't show prices as live or places as verified unless they are.",
+  "/home": "We don't show prices as live or places as verified unless they are.",
 };
 
-test("all public pages keep distinct titles, one h1, and the approved claims and footer", async ({ page }) => {
+test("Home and public pages keep distinct titles, one h1, and the approved claims and footer", async ({ page }) => {
   const titles = new Set<string>();
   for (const [path, heading] of Object.entries(headings)) {
     expect((await page.goto(path))?.status()).toBe(200);
@@ -31,7 +32,7 @@ test("all public pages keep distinct titles, one h1, and the approved claims and
   expect(titles.size).toBe(Object.keys(headings).length);
 });
 
-test("every public link reaches its page and any named anchor", async ({ page }) => {
+test("every Home and public link reaches its page and any named anchor", async ({ page }) => {
   const destinations = new Set<string>();
   for (const path of Object.keys(headings)) {
     await page.goto(path);

@@ -2,8 +2,9 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "e2e",
+  globalSetup: "./e2e/clerk.setup.ts",
   webServer: {
-    command: "npm run build && npm run start",
+    command: process.env.E2E_USE_EXISTING_BUILD === "1" ? "npm run start" : "npm run build && npm run start",
     port: 3000,
     reuseExistingServer: !process.env.CI,
     // Match the frontend CI settings; shell tests do not call the API.

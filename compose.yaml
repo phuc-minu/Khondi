@@ -119,6 +119,8 @@ services:
     environment:
       ENVIRONMENT: ${ENVIRONMENT:?Set ENVIRONMENT in .env (copy .env.example)}
       API_BASE_URL: ${API_BASE_URL:?Set API_BASE_URL in .env (copy .env.example)}
+      CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:-}
+      CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:-}
       DIAGNOSTICS_ENABLED: ${DIAGNOSTICS_ENABLED:-false}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     ports:

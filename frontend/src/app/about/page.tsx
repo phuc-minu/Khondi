@@ -51,7 +51,7 @@ export default function AboutPage(): React.ReactElement {
         </ul>
       </section>
 
-      <section aria-labelledby="about-steps">
+      <section id="how-it-works" tabIndex={-1} aria-labelledby="about-steps">
         <h2 id="about-steps">How it works</h2>
         <StepList />
       </section>

@@ -1,47 +1,52 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { signedInTest } from "./clerk-fixtures";
 
 const example = "/trips/new-orleans-example";
-const routes = ["/", "/about", example, "/plan"];
-const footerSentence = "This site doesn't use cookies or analytics, and the trip planner keeps your answers in your browser.";
+const routes = ["/home", "/about", example, "/plan"];
+const footerSentence = "Khondi uses cookies only to keep you signed in. No analytics.";
 
 test.describe("site shell", () => {
-  test("has accessible landmarks and no third-party requests", async ({ page }) => {
+  test("public pages have accessible landmarks and make no third-party requests @public", async ({ page, context }) => {
     const origins = new Set<string>();
     page.on("request", (request) => origins.add(new URL(request.url()).origin));
-    await page.goto("/");
-    await page.waitForLoadState("networkidle");
-    expect([...origins]).toEqual([new URL(page.url()).origin]);
-    if ((page.viewportSize()?.width ?? 900) < 900) await page.getByRole("button", { name: "Menu" }).click();
-    await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
-    await expect(page.getByRole("main")).toHaveAttribute("id", "main");
-    await expect(page.getByRole("link", { name: "Home" }).first()).toHaveAttribute("aria-current", "page");
-    await expect(page.getByText(footerSentence)).toBeVisible();
-    await expect(page.getByText("© 2026 Khondi")).toBeVisible();
-    const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-    expect(result.violations).toEqual([]);
+    for (const path of ["/about", example, "/plan"]) {
+      expect((await page.goto(path))?.status()).toBe(200);
+      await page.waitForLoadState("networkidle");
+      expect([...origins]).toEqual([new URL(page.url()).origin]);
+      expect(await context.cookies()).toEqual([]);
+      await expect(page.locator('script[src*="clerk"]')).toHaveCount(0);
+      if ((page.viewportSize()?.width ?? 900) < 900) await page.getByRole("button", { name: "Menu" }).click();
+      await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+      await expect(page.getByRole("main")).toHaveAttribute("id", "main");
+      await expect(page.getByRole("link", { name: "Home" }).first()).toHaveAttribute("href", "/home");
+      await expect(page.getByText(footerSentence)).toBeVisible();
+      await expect(page.getByText("© 2026 Khondi")).toBeVisible();
+      const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+      expect(result.violations).toEqual([]);
+    }
   });
 
-  test("skip link moves focus to main", async ({ page }) => {
-    await page.goto("/");
+  signedInTest("skip link moves focus to main", async ({ page }) => {
+    await page.goto("/home");
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name: "Skip to main content" })).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("main")).toBeFocused();
   });
 
-  test("keeps the tagline out of main content and serves the local icon", async ({ page, request }) => {
+  signedInTest("keeps the tagline out of main content and serves the local icon", async ({ page, request }) => {
     for (const path of routes) {
       await page.goto(path);
       await expect(page.getByRole("main").getByText("Your budget, your trip")).toHaveCount(0);
       await expect(page.locator("link[rel=icon]")).toHaveAttribute("href", "/khondi.svg");
     }
     expect((await request.get("/khondi.svg")).status()).toBe(200);
-    await page.goto("/");
+    await page.goto("/home");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Plan the right trip for your budget");
   });
 
-  test("aligns header, main content and footer at all widths without overflow", async ({ page }) => {
+  signedInTest("aligns header, main content and footer at all widths without overflow", async ({ page }) => {
     for (const width of [1280, 768, 375, 320]) {
       await page.setViewportSize({ width, height: width === 320 ? 640 : 800 });
       const expectedLeft = Math.max((width - 1120) / 2, width >= 768 ? 32 : 16);
@@ -69,9 +74,9 @@ test.describe("site shell", () => {
     await expect(header.getByRole("link", { name: "Start planning" })).toHaveCSS("min-height", "48px");
   });
 
-  test("menu works by click and keyboard and restores focus on close and navigation", async ({ page }) => {
+  signedInTest("menu works by click and keyboard and restores focus on close and navigation", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
-    await page.goto("/");
+    await page.goto("/home");
     const trigger = page.getByRole("button", { name: "Menu" });
     const menu = page.locator("#header-menu");
     await expect(trigger).toHaveAttribute("aria-controls", "header-menu");
@@ -111,10 +116,11 @@ test.describe("site shell", () => {
     await expect(menu.locator('[aria-current="page"]')).toHaveCount(0);
   });
 
-  test("keeps the navigation visible without JavaScript", async ({ browser, baseURL }) => {
-    const page = await browser.newPage({ baseURL, javaScriptEnabled: false, viewport: { width: 320, height: 640 } });
+  signedInTest("keeps the navigation visible without JavaScript", async ({ browser, baseURL, page: signedInPage }) => {
+    const storageState = await signedInPage.context().storageState();
+    const page = await browser.newPage({ baseURL, storageState, javaScriptEnabled: false, viewport: { width: 320, height: 640 } });
     try {
-      await page.goto("/");
+      await page.goto("/home");
       await expect(page.getByRole("button", { name: "Menu" })).toHaveCount(0);
       await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
       await page.getByRole("banner").getByRole("link", { name: "Start planning" }).click();
@@ -124,9 +130,9 @@ test.describe("site shell", () => {
     }
   });
 
-  test("disables smooth scrolling and button transitions for reduced motion", async ({ page }) => {
+  signedInTest("disables smooth scrolling and button transitions for reduced motion", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto("/");
+    await page.goto("/home");
     const cta = page.getByRole("banner").getByRole("link", { name: "Start planning" });
     await expect(page.locator("html")).toHaveCSS("scroll-behavior", "smooth");
     await expect(cta).toHaveCSS("transition-property", "background-color, color");

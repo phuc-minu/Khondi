@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
-import { IllustrativeNote } from "../components/IllustrativeNote";
-import { LinkButton } from "../components/LinkButton";
-import { StepList } from "../components/StepList";
-import styles from "./page.module.css";
+import { SignOutButton } from "@clerk/nextjs";
+import { IllustrativeNote } from "../../../components/IllustrativeNote";
+import { LinkButton } from "../../../components/LinkButton";
+import { StepList } from "../../../components/StepList";
+import buttons from "../../../components/LinkButton.module.css";
+import styles from "../../page.module.css";
 
 const example = "/trips/new-orleans-example";
 
@@ -80,6 +82,9 @@ export default function Home(): React.ReactElement {
         <IllustrativeNote variant="short" />
         <LinkButton href={example} variant="secondary">See the full example</LinkButton>
       </section>
+      <SignOutButton redirectUrl="/login">
+        <button className={`${buttons.button} ${buttons.secondary}`} type="button">Sign out</button>
+      </SignOutButton>
     </div>
   );
 }
