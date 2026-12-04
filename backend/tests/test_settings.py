@@ -20,6 +20,30 @@ def test_settings_parse_valid_environment(monkeypatch: pytest.MonkeyPatch) -> No
     assert settings.redis_dsn.scheme == "redis"
 
 
+@pytest.mark.parametrize("model", [None, "", "  "])
+def test_anthropic_requires_model(monkeypatch: pytest.MonkeyPatch, model: str | None) -> None:
+    for name, value in valid_environment().items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("ESTIMATE_PROVIDER", "anthropic")
+    if model is None:
+        monkeypatch.delenv("ESTIMATE_MODEL", raising=False)
+    else:
+        monkeypatch.setenv("ESTIMATE_MODEL", model)
+    with pytest.raises(ValidationError, match="ESTIMATE_MODEL"):
+        Settings()  # type: ignore[call-arg]  # fields are supplied from the test environment
+
+
+def test_anthropic_cannot_run_with_unpriced_usage(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, value in valid_environment().items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("ESTIMATE_PROVIDER", "anthropic")
+    monkeypatch.setenv("ESTIMATE_MODEL", "claude-haiku-5-5")
+    monkeypatch.setenv("ESTIMATE_PRICE_INPUT_PER_MTOK_USD", "0")
+    monkeypatch.setenv("ESTIMATE_PRICE_OUTPUT_PER_MTOK_USD", "1")
+    with pytest.raises(ValidationError, match="ESTIMATE_PRICE"):
+        Settings()  # type: ignore[call-arg]  # fields are supplied from the test environment
+
+
 def test_settings_missing_variable_names_it(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("ENVIRONMENT", raising=False)
     monkeypatch.delenv("DATABASE_URL", raising=False)

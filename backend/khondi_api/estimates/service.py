@@ -45,19 +45,34 @@ async def generate(
     provider: EstimateProvider, trip: EstimateInput, settings: Settings, attempt: Attempt
 ) -> BudgetEstimate:
     budget = trip.budget_usd * 100
+    attempt_ceiling = price(
+        settings, settings.ESTIMATE_MAX_INPUT_TOKENS, settings.ESTIMATE_MAX_OUTPUT_TOKENS
+    )
+    unknown_cost = Decimal(0)
+    if settings.ESTIMATE_PROVIDER == "anthropic" and settings.ESTIMATE_MODEL is not None:
+        attempt.model = settings.ESTIMATE_MODEL
     for _ in range(2):
+        if settings.ESTIMATE_PROVIDER == "anthropic":
+            # If cancellation or an unexpected response prevents accounting, settle the reservation.
+            attempt.cost_microdollars = ceil(2 * attempt_ceiling)
         try:
             async with timeout(20):
                 result = await provider.estimate(trip)
         except TimeoutError:
-            result = ProviderFailure(kind="timeout", usage=None)
+            raise EstimateError(
+                503,
+                "provider_unavailable",
+                "The estimate provider is unavailable.",
+                reason="timeout",
+            ) from None
         if usage := result.usage:
             attempt.model, attempt.prompt_version = usage.model, usage.prompt_version
             attempt.input_tokens += usage.input_tokens
             attempt.output_tokens += usage.output_tokens
-            attempt.cost_microdollars = ceil(
-                price(settings, attempt.input_tokens, attempt.output_tokens)
-            )
+        unknown_cost += result.unreported_attempts * attempt_ceiling
+        attempt.cost_microdollars = ceil(
+            price(settings, attempt.input_tokens, attempt.output_tokens) + unknown_cost
+        )
         if isinstance(result, ProviderFailure):
             if result.kind == "invalid_output":
                 continue

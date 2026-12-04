@@ -11,11 +11,13 @@ from zoneinfo import ZoneInfo
 import jwt
 import pytest
 from alembic import command
+from anthropic import AsyncAnthropic
 from conftest import LogLines, admin, fetch_value
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from fastapi.testclient import TestClient
-from httpx import ASGITransport, AsyncClient
+from httpx import ASGITransport, AsyncClient, MockTransport, Request, Response
+from test_anthropic_estimates import MODEL, synthetic_message
 from test_budget_contract import assert_budget_error_contract
 
 from khondi_api.estimates.fixture import FixtureEstimateProvider
@@ -86,6 +88,54 @@ def database(fresh_database: str, monkeypatch: pytest.MonkeyPatch, configured: N
     monkeypatch.setenv("MIGRATIONS_DATABASE_URL", fresh_database)
     command.upgrade(alembic_config(), "head")
     return fresh_database
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("cap", "status"), [("0.01", 503), ("0.012", 502)])
+def test_live_adapter_keeps_api_reservation_across_sdk_retry(
+    database: str,
+    private_key: rsa.RSAPrivateKey,
+    monkeypatch: pytest.MonkeyPatch,
+    cap: str,
+    status: int,
+) -> None:
+    monkeypatch.setenv("ESTIMATE_PROVIDER", "anthropic")
+    monkeypatch.setenv("ESTIMATE_MODEL", MODEL)
+    monkeypatch.setenv("ESTIMATE_PRICE_INPUT_PER_MTOK_USD", "1")
+    monkeypatch.setenv("ESTIMATE_PRICE_OUTPUT_PER_MTOK_USD", "1")
+    monkeypatch.setenv("ESTIMATE_MONTHLY_CAP_USD", cap)
+    wire: list[Request] = []
+
+    def synthetic(request: Request) -> Response:
+        wire.append(request)
+        if len(wire) == 1:
+            return Response(429, headers={"retry-after-ms": "1"}, json={"type": "error"})
+        return Response(200, json=synthetic_message("{", "end_turn"))
+
+    def client_factory() -> AsyncAnthropic:
+        return AsyncAnthropic(
+            api_key="synthetic",
+            http_client=AsyncClient(transport=MockTransport(synthetic)),
+            timeout=20,
+            max_retries=1,
+        )
+
+    monkeypatch.setattr("khondi_api.main.make_anthropic_client", client_factory)
+    with TestClient(app) as client:
+        response = client.post(PATH, headers=bearer(private_key), json=trip())
+    assert response.status_code == status
+    assert not hasattr(app.state, "estimate_client")
+    if status == 503:
+        assert not wire
+    else:
+        assert len(wire) == 2
+        assert (
+            asyncio.run(fetch_value(database, "SELECT spent_microdollars FROM estimate_spend"))
+            == 6600
+        )
+    assert (
+        asyncio.run(fetch_value(database, "SELECT reserved_microdollars FROM estimate_spend")) == 0
+    )
 
 
 class CountingProvider:
