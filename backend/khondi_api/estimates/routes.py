@@ -3,6 +3,7 @@ from math import ceil, floor
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
+from anthropic import AsyncAnthropic
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError, field_validator
@@ -10,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from khondi_api.auth import VerifiedAccount, verify_account
 from khondi_api.db import make_engine
+from khondi_api.estimates.anthropic import AnthropicEstimateProvider
 from khondi_api.estimates.attempt import Attempt, EstimateError, track_attempt
 from khondi_api.estimates.fixture import FixtureEstimateProvider
 from khondi_api.estimates.limits import count_request, in_flight, reserve, settle
@@ -31,8 +33,21 @@ class EstimateRequest(EstimateInput):
         return start
 
 
-def get_provider(settings: Annotated[Settings, Depends(get_settings)]) -> EstimateProvider:
-    return {"fixture": FixtureEstimateProvider}[settings.ESTIMATE_PROVIDER](
+async def get_provider(
+    request: Request, settings: Annotated[Settings, Depends(get_settings)]
+) -> EstimateProvider:
+    if settings.ESTIMATE_PROVIDER == "anthropic":
+        client = request.app.state.estimate_client
+        model = settings.ESTIMATE_MODEL
+        assert isinstance(client, AsyncAnthropic) and model is not None
+        return AnthropicEstimateProvider(
+            client,
+            model,
+            settings.ESTIMATE_EFFORT,
+            settings.ESTIMATE_MAX_INPUT_TOKENS,
+            settings.ESTIMATE_MAX_OUTPUT_TOKENS,
+        )
+    return FixtureEstimateProvider(
         settings.ESTIMATE_MAX_INPUT_TOKENS, settings.ESTIMATE_MAX_OUTPUT_TOKENS
     )
 

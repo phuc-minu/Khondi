@@ -65,6 +65,7 @@ class ProviderSuccess(BaseModel):
 
     estimate: ProviderEstimate
     usage: ProviderUsage
+    unreported_attempts: int = Field(default=0, ge=0)
 
 
 FailureKind = Literal["timeout", "rate_limited", "unavailable", "invalid_output"]
@@ -75,6 +76,8 @@ class ProviderFailure(BaseModel):
 
     kind: FailureKind
     usage: ProviderUsage | None
+    unreported_attempts: int = Field(default=0, ge=0)
+    refused: bool = False
 
 
 ProviderResult = ProviderSuccess | ProviderFailure

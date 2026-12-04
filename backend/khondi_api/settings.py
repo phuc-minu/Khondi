@@ -1,8 +1,16 @@
 from decimal import Decimal
 from functools import lru_cache
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import AnyHttpUrl, BeforeValidator, Field, PostgresDsn, RedisDsn, SecretStr
+from pydantic import (
+    AnyHttpUrl,
+    BeforeValidator,
+    Field,
+    PostgresDsn,
+    RedisDsn,
+    SecretStr,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # Compose passes an optional variable that .env leaves out as an empty string, not as unset.
@@ -30,7 +38,9 @@ class Settings(BaseSettings):
         list[AnyHttpUrl], NoDecode, BeforeValidator(split_parties)
     ] = Field(default_factory=list)
     ACCOUNT_LOG_HASH_KEY: OptionalSecret = None
-    ESTIMATE_PROVIDER: Literal["fixture"] = "fixture"
+    ESTIMATE_PROVIDER: Literal["fixture", "anthropic"] = "fixture"
+    ESTIMATE_MODEL: Annotated[str | None, BeforeValidator(lambda value: value or None)] = None
+    ESTIMATE_EFFORT: Literal["low", "medium", "high"] = "low"
     ESTIMATE_DAILY_LIMIT: int = Field(default=20, gt=0)
     ESTIMATE_MONTHLY_CAP_USD: Decimal = Field(default=Decimal(20), ge=0, allow_inf_nan=False)
     ESTIMATE_PRICE_INPUT_PER_MTOK_USD: Decimal = Field(
@@ -41,6 +51,18 @@ class Settings(BaseSettings):
     )
     ESTIMATE_MAX_INPUT_TOKENS: int = Field(default=4000, gt=0)
     ESTIMATE_MAX_OUTPUT_TOKENS: int = Field(default=2000, gt=0)
+
+    @model_validator(mode="after")
+    def validate_paid_provider(self) -> Self:
+        if self.ESTIMATE_PROVIDER == "anthropic":
+            if self.ESTIMATE_MODEL is None or not self.ESTIMATE_MODEL.strip():
+                raise ValueError("ESTIMATE_MODEL is required for the anthropic estimate provider")
+            if (
+                min(self.ESTIMATE_PRICE_INPUT_PER_MTOK_USD, self.ESTIMATE_PRICE_OUTPUT_PER_MTOK_USD)
+                <= 0
+            ):
+                raise ValueError("Both ESTIMATE_PRICE settings must be positive for anthropic")
+        return self
 
     @property
     def database_dsn(self) -> PostgresDsn:
