@@ -29,4 +29,5 @@ addopts = '--cov=khondi_api --cov-fail-under=85 -m "not stack"'
 markers = [
     "integration: needs the real PostgreSQL and Redis services from the CI backend job",
     "stack: needs the running Compose stack (T0008); run with -m stack --no-cov",
+    "fixture_stack: needs the CI fixture stack (T0026); left out unless STACK_CLERK_SIGNING_KEY_FILE is set",
 ]

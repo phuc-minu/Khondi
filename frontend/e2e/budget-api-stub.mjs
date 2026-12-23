@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 const fixture = async (name) => JSON.parse(await readFile(new URL(`./fixtures/${name}.json`, import.meta.url), "utf8"));
 const estimate = await fixture("budget-estimate");
 const errors = await fixture("budget-errors");
+const calls = new Map();
 const cases = new Map([
   ["Fixture unauthenticated", "unauthenticated"],
   ["Fixture auth not configured", "auth_not_configured"],
@@ -23,18 +24,24 @@ createServer(async (request, response) => {
     response.writeHead(status, { "content-type": "application/json" });
     response.end(JSON.stringify(body));
   }
-  if (request.method !== "POST" || request.url !== "/v1/budget-estimates") {
-    send(404, {});
+  const url = new URL(request.url ?? "/", "http://estimate-stub.test");
+  if (request.method === "GET" && url.pathname === "/_test/estimate-calls") {
+    send(200, { count: calls.get(url.searchParams.get("origin")) ?? 0 });
     return;
   }
-  if (!/^Bearer \S+$/.test(request.headers.authorization ?? "")) {
-    const denied = errors.find(({ body }) => body.code === "unauthenticated");
-    send(denied.status, denied.body);
+  if (request.method !== "POST" || request.url !== "/v1/budget-estimates") {
+    send(404, {});
     return;
   }
   const chunks = [];
   for await (const chunk of request) chunks.push(chunk);
   const { origin, budget_usd } = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  if (typeof origin === "string") calls.set(origin, (calls.get(origin) ?? 0) + 1);
+  if (!/^Bearer \S+$/.test(request.headers.authorization ?? "")) {
+    const denied = errors.find(({ body }) => body.code === "unauthenticated");
+    send(denied.status, denied.body);
+    return;
+  }
   const match = cases.get(origin);
   const failure = errors.find(({ body }) => match === (body.reason ?? body.code));
   if (failure) {
