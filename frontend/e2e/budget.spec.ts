@@ -1,5 +1,9 @@
+import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { z } from "zod";
+import { estimateStubUrl } from "../tests/browser-urls";
 import { completeEmailCodeSignIn, configuredTest, signedInTest } from "./clerk-fixtures";
 import estimate from "./fixtures/budget-estimate.json";
 
@@ -12,6 +16,34 @@ function dateIn(days: number): string {
   const date = new Date();
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
+}
+
+async function expectStubCalls(origin: string, count: number) {
+  const endpoint = new URL("/_test/estimate-calls", estimateStubUrl);
+  endpoint.searchParams.set("origin", origin);
+  const response = await fetch(endpoint);
+  expect(response.ok).toBe(true);
+  expect(await response.json()).toEqual({ count });
+}
+
+async function expectDeniedEstimate(page: Page, headers: Record<string, string> = {}) {
+  const origin = `Test City ${randomUUID()}`;
+  const response = await fetch(new URL("/api/budget", page.url()), {
+    method: "POST", redirect: "manual", headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify({
+      origin, destination: "new-orleans", start_date: dateIn(2), end_date: dateIn(5),
+      adults: 2, children: 0, budget_usd: 3000,
+    }),
+  });
+  expect(response.status).toBe(401);
+  expect(await response.json()).toEqual({ code: "unauthenticated", message: "Sign in to get an estimate." });
+  await expectStubCalls(origin, 0);
+}
+
+async function expectLoginRedirect(page: Page, headers: Record<string, string>) {
+  const response = await fetch(new URL("/budget", page.url()), { headers, redirect: "manual" });
+  expect(response.status).toBe(307);
+  expect(new URL(response.headers.get("location") ?? "", response.url).href).toBe(new URL(login, page.url()).href);
 }
 
 async function fillTrip(page: Page, origin = "SFO", budget = "3000") {
@@ -62,9 +94,11 @@ test("public demo offers a keyboard-reachable budget link without background req
 configuredTest("protects the page and API, and sign-in returns to the blank budget form", async ({ page }) => {
   await page.goto("/budget");
   await expect(page).toHaveURL(login);
-  const response = await page.request.post("/api/budget", { data: "broken", maxRedirects: 0 });
-  expect(response.status()).toBe(401);
-  expect(await response.json()).toEqual({ code: "unauthenticated", message: "Sign in to get an estimate." });
+  await expect(page.getByLabel("Email address")).toBeVisible();
+  await expectDeniedEstimate(page);
+  const invalid = { Authorization: "Bearer malformed-session" };
+  await expectDeniedEstimate(page, invalid);
+  await expectLoginRedirect(page, invalid);
 
   await demoResults(page);
   const link = page.getByRole("link", { name: estimateTitle });
@@ -77,13 +111,32 @@ configuredTest("protects the page and API, and sign-in returns to the blank budg
   await expect(page.getByLabel(budgetLabel)).toBeEmpty();
 });
 
+signedInTest("rejects an expired Clerk token before forwarding an estimate", async ({ page, context }) => {
+  signedInTest.setTimeout(120_000);
+  const cookies = await context.cookies(page.url());
+  const session = cookies.find(({ name }) => name === "__session")
+    ?? cookies.find(({ name }) => name.startsWith("__session_"));
+  if (!session) throw new Error("The Clerk sign-in fixture did not set a session cookie.");
+  const payload = Buffer.from(session.value.split(".")[1], "base64url").toString("utf8");
+  const { exp } = z.object({ exp: z.number().int() }).parse(JSON.parse(payload));
+  const headers = { Authorization: `Bearer ${session.value}` };
+  // Send only the original token so Clerk cannot refresh it with the browser session.
+  const home = await fetch(new URL("/home", page.url()), { headers, redirect: "manual" });
+  expect(home.status).toBe(200);
+  await delay(Math.max(0, exp * 1000 - Date.now() + 6000));
+  await expectDeniedEstimate(page, headers);
+  await expectLoginRedirect(page, headers);
+});
+
 signedInTest("estimates below, at and above budget and retains the trip when editing", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
   await page.getByRole("link", { name: estimateTitle }).click();
   await expect(page).toHaveURL("/budget");
+  await checkLayout(page);
   for (const [budget, comparison] of [
     ["2900", "Over budget by $100"], ["3000", "On budget"], ["3375", "Under budget by $375"],
   ] as const) {
-    const origin = budget === "3375" ? "Chicago" : "SFO";
+    const origin = budget === "3375" ? `Chicago ${randomUUID()}` : "SFO";
     await fillTrip(page, origin, budget);
     await submit(page);
     const table = page.getByRole("table", { name: "Estimated trip costs" });
@@ -94,6 +147,10 @@ signedInTest("estimates below, at and above budget and retains the trip when edi
     await expect(table.getByRole("row", { name: /Estimated trip total/ })).toContainText("$3,000");
     await expect(table.getByText(estimate.label)).toBeVisible();
     await expect(page.getByText(comparison, { exact: true })).toBeVisible();
+    if (budget === "3375") {
+      await expectStubCalls(origin, 1);
+      await checkLayout(page);
+    }
     for (const text of [...estimate.assumptions, ...estimate.not_included]) {
       await expect(page.getByText(text, { exact: true })).toBeVisible();
     }
@@ -109,6 +166,7 @@ signedInTest("keeps keyboard, focus and axe behavior usable through validation, 
   await page.goto("/budget");
   await checkLayout(page);
   await submit(page);
+  await expect(page.locator("form").getByRole("alert")).toBeFocused();
   await expect(page.getByLabel(originLabel)).toHaveAccessibleDescription("Enter a U.S. city or airport using 2 to 80 characters.");
   await expect(page.getByLabel("Start date")).toHaveAttribute("aria-invalid", "true");
   await expect(page.getByLabel("End date")).toHaveAttribute("aria-invalid", "true");
@@ -163,6 +221,7 @@ signedInTest("renders upstream field and service errors without displaying an es
   ] as const) {
     await fillTrip(page, origin);
     await submit(page);
+    await expect(page.locator("form").getByRole("alert")).toBeFocused();
     if (origin === "Fixture invalid input") {
       const inlineError = page.locator("#budget-origin-error");
       await expect(inlineError).toBeVisible();

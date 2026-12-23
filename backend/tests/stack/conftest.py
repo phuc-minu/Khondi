@@ -18,9 +18,7 @@ import pytest
 from pydantic import AnyHttpUrl, PostgresDsn
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-COMPOSE_FILE = Path(__file__).resolve().parents[3] / "compose.yaml"
-# compose.yaml names the project too; passing it keeps every command on the same stack.
-PROJECT = "khondi"
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 class StackSettings(BaseSettings):
@@ -53,9 +51,9 @@ class Compose:
 
     def run(self, *args: str, stdin: bytes | None = None, timeout: float = 300) -> bytes:
         """Runs one command and returns its stdout; a non-zero exit raises with its stderr."""
-        command = [self.docker, "compose", "--project-name", PROJECT, "--file", str(COMPOSE_FILE)]
+        command = [self.docker, "compose", *args]
         result = subprocess.run(
-            [*command, *args], input=stdin, capture_output=True, timeout=timeout, check=False
+            command, cwd=REPO_ROOT, input=stdin, capture_output=True, timeout=timeout, check=False
         )
         if result.returncode != 0:
             raise ComposeError(
@@ -74,16 +72,16 @@ class Database:
     def __init__(self, url: PostgresDsn) -> None:
         self.url = str(url)
 
-    def fetchval(self, sql: str, *, database: str | None = None) -> object:
-        return asyncio.run(self._fetchval(sql, database))
+    def fetchval(self, sql: str, *args: object, database: str | None = None) -> object:
+        return asyncio.run(self._fetchval(sql, args, database))
 
     def execute(self, sql: str) -> None:
         asyncio.run(self._execute(sql))
 
-    async def _fetchval(self, sql: str, database: str | None) -> object:
+    async def _fetchval(self, sql: str, args: tuple[object, ...], database: str | None) -> object:
         connection = await asyncpg.connect(self.url, database=database)
         try:
-            return await connection.fetchval(sql)
+            return await connection.fetchval(sql, *args)
         finally:
             await connection.close()
 

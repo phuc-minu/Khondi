@@ -153,9 +153,26 @@ jobs:
     needs: images
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      ESTIMATE_PROVIDER: fixture
+      ESTIMATE_DAILY_LIMIT: "1"
+      ESTIMATE_PRICE_INPUT_PER_MTOK_USD: "1"
+      ESTIMATE_PRICE_OUTPUT_PER_MTOK_USD: "2"
+      CLERK_AUTHORIZED_PARTIES: http://localhost:3000
     steps:
       - uses: actions/checkout@v4
       - run: cp .env.example .env
+      - name: Configure a test-only Clerk signing pair
+        run: |
+          umask 077
+          key_file="$RUNNER_TEMP/t0026-signing.pem"
+          openssl genpkey -quiet -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$key_file"
+          {
+            echo "STACK_CLERK_SIGNING_KEY_FILE=$key_file"
+            echo 'CLERK_JWT_KEY<<T0026_PUBLIC_KEY'
+            openssl pkey -in "$key_file" -pubout
+            echo T0026_PUBLIC_KEY
+          } >> "$GITHUB_ENV"
       - name: Ports bind to 127.0.0.1 only and images use exact tags
         run: |
           docker compose config --format json > compose.json
@@ -167,7 +184,7 @@ jobs:
       # T0008: the stack suite checks health, migrations, the api's database role, backup and
       # restore, and persistence. It runs the same way on a developer's stack (local-setup.md).
       - uses: astral-sh/setup-uv@v6
-      - name: Stack suite (T0004, T0005)
+      - name: Stack suite (T0004, T0005, T0026)
         working-directory: backend
         env:
           STACK_API_URL: http://127.0.0.1:8000

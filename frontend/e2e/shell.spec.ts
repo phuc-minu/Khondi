@@ -7,13 +7,15 @@ const routes = ["/home", "/about", example, "/plan"];
 const footerSentence = "Khondi uses cookies only to keep you signed in. No analytics.";
 
 test.describe("site shell", () => {
-  test("public pages have accessible landmarks and make no third-party requests @public", async ({ page, context }) => {
-    const origins = new Set<string>();
-    page.on("request", (request) => origins.add(new URL(request.url()).origin));
+  test("public pages have accessible landmarks without third-party or estimate requests @public", async ({ page, context }) => {
+    const requests = new Set<string>();
+    page.on("request", (request) => requests.add(request.url()));
     for (const path of ["/about", example, "/plan"]) {
       expect((await page.goto(path))?.status()).toBe(200);
       await page.waitForLoadState("networkidle");
-      expect([...origins]).toEqual([new URL(page.url()).origin]);
+      const urls = [...requests].map((url) => new URL(url));
+      expect([...new Set(urls.map(({ origin }) => origin))]).toEqual([new URL(page.url()).origin]);
+      expect(urls.filter(({ pathname }) => pathname.startsWith("/api/") || pathname === "/v1/budget-estimates")).toEqual([]);
       expect(await context.cookies()).toEqual([]);
       await expect(page.locator('script[src*="clerk"]')).toHaveCount(0);
       if ((page.viewportSize()?.width ?? 900) < 900) await page.getByRole("button", { name: "Menu" }).click();
