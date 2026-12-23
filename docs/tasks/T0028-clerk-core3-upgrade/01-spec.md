@@ -34,10 +34,11 @@ Move Khondi to the current Clerk SDK (Core 3) so real sign-in works again, with 
 1. `@clerk/nextjs` and `@clerk/testing` are on the current stable versions, pinned exactly.
 2. Clerk's hosted sign-in no longer shows the "outdated version" message on the local stack. This is verified by the Product Owner (see Owner actions); CI cannot see it.
 3. Protected routes behave exactly as before: `/` redirects by sign-in state, `/login`, `/home`, `/budget` and `/api/budget` require a session, and every other route still renders without any Clerk call.
-4. The budget form is not wiped when the session ends (the T0024 behaviour).
-5. The backend accepts a Core 3 session token and rejects expired, wrong-audience and wrong-party tokens as before.
-6. `npm run lint`, `typecheck`, `test`, `test:client-bundle`, `e2e` (desktop and mobile), and all CI jobs pass, with real output in the handoff (Q10).
-7. No secret or token appears in logs, screenshots, reports or the PR.
+4. `/login` (and `/login/verify` and other `/login/*` steps) is reachable with no session: it returns 200 and renders the sign-in form for a signed-out visitor, never a redirect to itself or an error, and it stays unreachable only for signed-in visitors, who are sent to the safe `redirect_url`. A Playwright test with no session cookie asserts this, on the new SDK, on desktop and mobile, with Clerk keys set and with them unset (the keyless page is unchanged).
+5. The budget form is not wiped when the session ends (the T0024 behaviour).
+6. The backend accepts a Core 3 session token and rejects expired, wrong-audience and wrong-party tokens as before.
+7. `npm run lint`, `typecheck`, `test`, `test:client-bundle`, `e2e` (desktop and mobile), and all CI jobs pass, with real output in the handoff (Q10).
+8. No secret or token appears in logs, screenshots, reports or the PR.
 
 ## Owner actions (hard boundary; not done by agents)
 1. After the PR merges, with your real Clerk account on the local stack (`docker compose up --wait --build`, then http://localhost:3000/login), sign in once, open `/budget`, and sign out. Reply with what you saw.
