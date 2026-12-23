@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 from anthropic import AsyncAnthropic
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
+from openai import AsyncOpenAI
 from pydantic import ValidationError, field_validator
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -15,6 +16,7 @@ from khondi_api.estimates.anthropic import AnthropicEstimateProvider
 from khondi_api.estimates.attempt import Attempt, EstimateError, track_attempt
 from khondi_api.estimates.fixture import FixtureEstimateProvider
 from khondi_api.estimates.limits import count_request, in_flight, reserve, settle
+from khondi_api.estimates.openai import OpenAIEstimateProvider
 from khondi_api.estimates.provider import EstimateProvider
 from khondi_api.estimates.schemas import EstimateInput
 from khondi_api.estimates.service import BudgetEstimate, generate, price
@@ -41,6 +43,17 @@ async def get_provider(
         model = settings.ESTIMATE_MODEL
         assert isinstance(client, AsyncAnthropic) and model is not None
         return AnthropicEstimateProvider(
+            client,
+            model,
+            settings.ESTIMATE_EFFORT,
+            settings.ESTIMATE_MAX_INPUT_TOKENS,
+            settings.ESTIMATE_MAX_OUTPUT_TOKENS,
+        )
+    if settings.ESTIMATE_PROVIDER == "openai":
+        client = request.app.state.estimate_client
+        model = settings.ESTIMATE_MODEL
+        assert isinstance(client, AsyncOpenAI) and model is not None
+        return OpenAIEstimateProvider(
             client,
             model,
             settings.ESTIMATE_EFFORT,

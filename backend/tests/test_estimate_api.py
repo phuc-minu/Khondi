@@ -17,8 +17,11 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient, MockTransport, Request, Response
+from openai import AsyncOpenAI
 from test_anthropic_estimates import MODEL, synthetic_message
 from test_budget_contract import assert_budget_error_contract
+from test_openai_estimates import MODEL as OPENAI_MODEL
+from test_openai_estimates import synthetic_response
 
 from khondi_api.estimates.fixture import FixtureEstimateProvider
 from khondi_api.estimates.routes import get_provider
@@ -92,15 +95,17 @@ def database(fresh_database: str, monkeypatch: pytest.MonkeyPatch, configured: N
 
 @pytest.mark.integration
 @pytest.mark.parametrize(("cap", "status"), [("0.01", 503), ("0.012", 502)])
+@pytest.mark.parametrize("vendor", ["anthropic", "openai"])
 def test_live_adapter_keeps_api_reservation_across_sdk_retry(
     database: str,
     private_key: rsa.RSAPrivateKey,
     monkeypatch: pytest.MonkeyPatch,
     cap: str,
     status: int,
+    vendor: str,
 ) -> None:
-    monkeypatch.setenv("ESTIMATE_PROVIDER", "anthropic")
-    monkeypatch.setenv("ESTIMATE_MODEL", MODEL)
+    monkeypatch.setenv("ESTIMATE_PROVIDER", vendor)
+    monkeypatch.setenv("ESTIMATE_MODEL", OPENAI_MODEL if vendor == "openai" else MODEL)
     monkeypatch.setenv("ESTIMATE_PRICE_INPUT_PER_MTOK_USD", "1")
     monkeypatch.setenv("ESTIMATE_PRICE_OUTPUT_PER_MTOK_USD", "1")
     monkeypatch.setenv("ESTIMATE_MONTHLY_CAP_USD", cap)
@@ -110,17 +115,21 @@ def test_live_adapter_keeps_api_reservation_across_sdk_retry(
         wire.append(request)
         if len(wire) == 1:
             return Response(429, headers={"retry-after-ms": "1"}, json={"type": "error"})
-        return Response(200, json=synthetic_message("{", "end_turn"))
+        payload = (
+            synthetic_response("{") if vendor == "openai" else synthetic_message("{", "end_turn")
+        )
+        return Response(200, json=payload)
 
-    def client_factory() -> AsyncAnthropic:
-        return AsyncAnthropic(
+    def client_factory() -> AsyncAnthropic | AsyncOpenAI:
+        client_type = AsyncOpenAI if vendor == "openai" else AsyncAnthropic
+        return client_type(
             api_key="synthetic",
             http_client=AsyncClient(transport=MockTransport(synthetic)),
             timeout=20,
             max_retries=1,
         )
 
-    monkeypatch.setattr("khondi_api.main.make_anthropic_client", client_factory)
+    monkeypatch.setattr(f"khondi_api.main.make_{vendor}_client", client_factory)
     with TestClient(app) as client:
         response = client.post(PATH, headers=bearer(private_key), json=trip())
     assert response.status_code == status
