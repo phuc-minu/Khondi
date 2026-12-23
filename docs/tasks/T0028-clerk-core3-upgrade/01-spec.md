@@ -33,7 +33,7 @@ Move Khondi to the current Clerk SDK (Core 3) so real sign-in works again, with 
 ## Acceptance criteria
 1. `@clerk/nextjs` and `@clerk/testing` are on the current stable versions, pinned exactly.
 2. Clerk's hosted sign-in no longer shows the "outdated version" message on the local stack. This is verified by the Product Owner (see Owner actions); CI cannot see it.
-3. Protected routes behave exactly as before: `/` redirects by sign-in state, `/login`, `/home`, `/budget` and `/api/budget` require a session, and every other route still renders without any Clerk call.
+3. Protected routes behave exactly as before: `/` redirects by sign-in state, `/home`, `/budget` and `/api/budget` require a session, `/login` does not (criterion 4), and every other route still renders without any Clerk call.
 4. `/login` (and `/login/verify` and other `/login/*` steps) is reachable with no session: it returns 200 and renders the sign-in form for a signed-out visitor, never a redirect to itself or an error, and it stays unreachable only for signed-in visitors, who are sent to the safe `redirect_url`. A Playwright test with no session cookie asserts this, on the new SDK, on desktop and mobile, with Clerk keys set and with them unset (the keyless page is unchanged).
 5. The budget form is not wiped when the session ends (the T0024 behaviour).
 6. The backend accepts a Core 3 session token and rejects expired, wrong-audience and wrong-party tokens as before.
