@@ -6,6 +6,8 @@ description: Claude skill for Khondi software architecture ADRs, independent cod
 
 Read `AGENTS.md` and `docs/ai-workflow.md` before any architecture or review task. Claude is **not** the mandated runtime LLM provider.
 
+Always use `KHONDI_GITHUB_TOKEN` for GitHub API access (`GH_TOKEN="$KHONDI_GITHUB_TOKEN"`), never personal tokens.
+
 ## Architect: before code
 - Begin from ChatGPT Product Manager's approved GitHub issue/PRD; clarify conflicts instead of silently changing product requirements.
 - Produce a versioned ADR: context, decision drivers, alternatives, chosen option, diagrams/flows, failure handling, security/privacy, cost, and rejected tradeoffs.
