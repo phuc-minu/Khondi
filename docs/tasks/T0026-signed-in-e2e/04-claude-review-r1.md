@@ -19,7 +19,6 @@ Part A matches spec v1. The diff is tests, one CI step and a counting endpoint i
 | --- | --- | --- | --- | --- | --- |
 | R1 | non-blocking | spec | `01-spec.md` | The spec lists `/privacy` as a public page; it returns 404. The tests rightly cover the pages that exist. This is my spec error. | None. Spec corrected by this record. |
 | R2 | non-blocking | Q2 | `frontend/e2e/budget.spec.ts` | The expired-token test waits for the real token to expire (about a minute), lengthening the e2e job. | Accepted: it proves expiry against the real verifier. Revisit if the job gets slow. |
-
 | R3 | fixed | Q9 | `backend/tests/stack/test_budget_estimates.py` | Automated review found the new stack test fails on a developer's local stack (missing CI-only signing pair), and a first skip-based fix was rejected by diff-hygiene (Q9 bans skips). | Fixed by me in `1a25088` then `927d728`: the test carries a `fixture_stack` marker; the stack conftest leaves it out locally and raises in CI if its setup is missing; `local-setup.md` documents it. The review thread is resolved. Codex's original head was `ccd2f51`. |
 
 ## Review
