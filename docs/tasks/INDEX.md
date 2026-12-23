@@ -30,7 +30,7 @@ One line per task. Updated in the same commit as each handoff file. The PR label
 | [T0023](T0023-clerk-sign-in/) | Clerk sign-in, /login, /home and the / redirect (#93) | merged | ADR-0002 v2 (#100); owner decisions on #95 | #106 | `09-merge-record.md` |
 | [T0024](T0024-budget-page/) | Signed-in budget page /budget and /api/budget (#99) | merged | ADR-0002 v2 (#100); P1–P3 on #94 | #107 | `07-merge-record.md` |
 | [T0025](T0025-anthropic-adapter/) | Claude estimate adapter and model comparison (#97) | merged | spec v1, #108 | [#109](https://github.com/phuc-minu/Khondi/pull/109) | `05-merge-record.md` |
-| [T0028](T0028-clerk-core3-upgrade/) | Clerk Core 3 SDK upgrade (epic #94, blocks #96) | needs-claude-review | #110 (spec v1) | #111 | `03-codex-handoff.md` |
-| [T0029](T0029-openai-adapter/) | OpenAI estimate adapter and cross-vendor comparison (epic #94, #96) | needs-claude-review | #113 (spec v1) | [Draft PR](https://github.com/phuc-minu/Khondi/pulls?q=is%3Apr+head%3At3%2Fopenai-estimate-comparison) | `03-codex-handoff.md` |
+| [T0028](T0028-clerk-core3-upgrade/) | Clerk Core 3 SDK upgrade (epic #94, blocks #96) | merged | #110 (spec v1) | #111 | `04-merge-record.md` |
+| [T0029](T0029-openai-adapter/) | OpenAI estimate adapter and cross-vendor comparison (epic #94, #96) | merged (model: gpt-6-luna) | #113 (spec v1) | #114 | `06-merge-record.md` |
 
 States: `awaiting-plan-approval`, `in-progress`, `needs-claude-review`, `needs-rework`, `ready-to-merge`, `needs-owner-approval`, `blocked`, `merged`, `cancelled`. An issue is closed only after its PR merged and the post-merge `e2e` job on `main` passed. Older task folders may say `ready-for-phil`; that state was retired on 2026-11-23 ([D0001](../decisions/D0001-claude-merges-code.md)).
