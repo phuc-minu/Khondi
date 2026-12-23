@@ -5,7 +5,7 @@
 | Merged by | Claude (architect, reviewer and merging session) |
 | Date (UTC) | 2026-12-23 |
 | PR | #117 |
-| Reviewed head SHA | ccd2f51bbad40d1c2af7966d9927069a0dfd9f01 |
+| Reviewed head SHA | 927d7288e7b9b5941c982d5e718d9813c54b5088 |
 | Issues | Refs #96, Refs #94 |
 
 Only evidence-only commits follow the reviewed SHA: `04-claude-review-r1.md`, this file and the T0026 row in `INDEX.md`.
@@ -14,7 +14,7 @@ Only evidence-only commits follow the reviewed SHA: `04-claude-review-r1.md`, th
 | --- | --- | --- | --- |
 | 1 | Approved scope unchanged | Spec v1, approved by Phil's merge of #116 (`b4e93fc`); `02-approval.md` | yes |
 | 2 | Claude review `APPROVE_FOR_MERGE` | `04-claude-review-r1.md` | yes |
-| 3 | Senior QA | same file; run 51451133868, nine checks green | yes |
+| 3 | Senior QA | same file; run 51455986962, nine checks green | yes |
 | 4 | Designer review | no UI change | n/a |
 | 5 | Codex cross-check | Codex wrote the code | n/a |
 | 6 | Required checks green, branch up to date | checked on the final head immediately before merging | yes |
