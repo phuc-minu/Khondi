@@ -2,6 +2,7 @@
 
 | Field | Value |
 | --- | --- |
+| Review | [05a-claude-review-r1.md](05a-claude-review-r1.md) (written post-merge from the pre-merge review) |
 | Merged by | Claude (architect, reviewer and merging session) |
 | Date (UTC) | 2026-12-23 |
 | PR | #114 |
