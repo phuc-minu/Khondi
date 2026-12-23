@@ -1,8 +1,26 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { completeEmailCodeSignIn, configuredTest, signedInTest } from "./clerk-fixtures";
 
 const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+const signedOutPages = [
+  { path: "/login", shows: (page: Page) => page.getByLabel("Email address") },
+  // With no sign-in in progress, Clerk shows its invalid-link state at the verify step.
+  { path: "/login/verify", shows: (page: Page) => page.getByRole("heading", { name: "This verification link is invalid" }) },
+];
+
+for (const { path, shows } of signedOutPages) {
+  configuredTest(`opens ${path} without a session cookie`, async ({ page, context }) => {
+    expect((await context.cookies()).some(({ name }) => name.startsWith("__session"))).toBe(false);
+    const response = await page.goto(path);
+    expect(response?.status()).toBe(200);
+    expect(new URL(response?.url() ?? page.url()).pathname).toBe(path);
+    await expect(shows(page)).toBeVisible();
+    await expect(page).toHaveURL(path);
+    expect((await context.cookies()).some(({ name }) => name.startsWith("__session"))).toBe(false);
+  });
+}
 
 configuredTest("redirects signed-out visitors and shows Clerk sign-in", async ({ page }) => {
   await page.goto("/");
