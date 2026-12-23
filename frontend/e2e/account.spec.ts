@@ -4,6 +4,17 @@ import { completeEmailCodeSignIn, configuredTest, signedInTest } from "./clerk-f
 
 const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
+for (const path of ["/login", "/login/verify"]) {
+  configuredTest(`opens ${path} without a session cookie`, async ({ page, context }) => {
+    expect((await context.cookies()).some(({ name }) => name.startsWith("__session"))).toBe(false);
+    const response = await page.goto(path);
+    expect(response?.status()).toBe(200);
+    expect(new URL(response?.url() ?? page.url()).pathname).toBe(path);
+    await expect(page.getByLabel("Email address")).toBeVisible();
+    expect((await context.cookies()).some(({ name }) => name.startsWith("__session"))).toBe(false);
+  });
+}
+
 configuredTest("redirects signed-out visitors and shows Clerk sign-in", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL("/login");

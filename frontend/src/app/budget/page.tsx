@@ -6,9 +6,8 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Get an AI trip estimate" };
 
 export default function BudgetPage(): React.ReactElement {
-  // Clerk 6.39.9 forwards this client option from the server provider.
-  // Keep token renewal active without refreshing away the open form on session loss.
-  const clientOptions = { __unstable_invokeMiddlewareOnAuthStateChange: false };
+  // The Core 3 server provider forwards this client option to preserve the open form on session loss.
+  const clientOptions = { __internal_invokeMiddlewareOnAuthStateChange: false };
   return (
     <ClerkProvider
       publishableKey={process.env.CLERK_PUBLISHABLE_KEY}

@@ -37,6 +37,10 @@ docker compose up --wait --build
 
 `.env` is git-ignored. Keep only local values in it, never real credentials.
 
+## Clerk sign-in
+
+If `/login` reports “This app uses an outdated version of Clerk, so signing in isn't available right now,” check the frontend SDK version. Khondi requires Clerk Core 3 (`@clerk/nextjs` 7.x or later). Pull the current `main` and run `docker compose up --wait --build` so the web image uses the SDK pinned in `frontend/package-lock.json`.
+
 ## Ports
 Every port is bound to `127.0.0.1`, so nothing is reachable from other computers.
 
