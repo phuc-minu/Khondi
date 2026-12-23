@@ -38,7 +38,7 @@ class Settings(BaseSettings):
         list[AnyHttpUrl], NoDecode, BeforeValidator(split_parties)
     ] = Field(default_factory=list)
     ACCOUNT_LOG_HASH_KEY: OptionalSecret = None
-    ESTIMATE_PROVIDER: Literal["fixture", "anthropic"] = "fixture"
+    ESTIMATE_PROVIDER: Literal["fixture", "anthropic", "openai"] = "fixture"
     ESTIMATE_MODEL: Annotated[str | None, BeforeValidator(lambda value: value or None)] = None
     ESTIMATE_EFFORT: Literal["low", "medium", "high"] = "low"
     ESTIMATE_DAILY_LIMIT: int = Field(default=20, gt=0)
@@ -54,14 +54,18 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_paid_provider(self) -> Self:
-        if self.ESTIMATE_PROVIDER == "anthropic":
+        if self.ESTIMATE_PROVIDER != "fixture":
             if self.ESTIMATE_MODEL is None or not self.ESTIMATE_MODEL.strip():
-                raise ValueError("ESTIMATE_MODEL is required for the anthropic estimate provider")
+                raise ValueError(
+                    f"ESTIMATE_MODEL is required for the {self.ESTIMATE_PROVIDER} estimate provider"
+                )
             if (
                 min(self.ESTIMATE_PRICE_INPUT_PER_MTOK_USD, self.ESTIMATE_PRICE_OUTPUT_PER_MTOK_USD)
                 <= 0
             ):
-                raise ValueError("Both ESTIMATE_PRICE settings must be positive for anthropic")
+                raise ValueError(
+                    f"Both ESTIMATE_PRICE settings must be positive for {self.ESTIMATE_PROVIDER}"
+                )
         return self
 
     @property

@@ -21,10 +21,13 @@ def test_settings_parse_valid_environment(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 @pytest.mark.parametrize("model", [None, "", "  "])
-def test_anthropic_requires_model(monkeypatch: pytest.MonkeyPatch, model: str | None) -> None:
+@pytest.mark.parametrize("vendor", ["anthropic", "openai"])
+def test_paid_provider_requires_model(
+    monkeypatch: pytest.MonkeyPatch, model: str | None, vendor: str
+) -> None:
     for name, value in valid_environment().items():
         monkeypatch.setenv(name, value)
-    monkeypatch.setenv("ESTIMATE_PROVIDER", "anthropic")
+    monkeypatch.setenv("ESTIMATE_PROVIDER", vendor)
     if model is None:
         monkeypatch.delenv("ESTIMATE_MODEL", raising=False)
     else:
@@ -33,11 +36,16 @@ def test_anthropic_requires_model(monkeypatch: pytest.MonkeyPatch, model: str | 
         Settings()  # type: ignore[call-arg]  # fields are supplied from the test environment
 
 
-def test_anthropic_cannot_run_with_unpriced_usage(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("vendor", "model"), [("anthropic", "claude-haiku-5-5"), ("openai", "gpt-6-luna")]
+)
+def test_paid_provider_cannot_run_with_unpriced_usage(
+    monkeypatch: pytest.MonkeyPatch, vendor: str, model: str
+) -> None:
     for name, value in valid_environment().items():
         monkeypatch.setenv(name, value)
-    monkeypatch.setenv("ESTIMATE_PROVIDER", "anthropic")
-    monkeypatch.setenv("ESTIMATE_MODEL", "claude-haiku-5-5")
+    monkeypatch.setenv("ESTIMATE_PROVIDER", vendor)
+    monkeypatch.setenv("ESTIMATE_MODEL", model)
     monkeypatch.setenv("ESTIMATE_PRICE_INPUT_PER_MTOK_USD", "0")
     monkeypatch.setenv("ESTIMATE_PRICE_OUTPUT_PER_MTOK_USD", "1")
     with pytest.raises(ValidationError, match="ESTIMATE_PRICE"):

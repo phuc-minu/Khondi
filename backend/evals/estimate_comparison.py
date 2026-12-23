@@ -1,17 +1,23 @@
+import argparse
 import asyncio
 import sys
 from collections.abc import Awaitable, Callable
+from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
+from functools import partial
 from math import ceil
 from pathlib import Path
 from time import perf_counter
 from typing import Literal
 
+from openai import OpenAIError
 from pydantic import BaseModel, ConfigDict
 
 from khondi_api.estimates.anthropic import AnthropicEstimateProvider, make_anthropic_client
+from khondi_api.estimates.openai import OpenAIEstimateProvider, make_openai_client
+from khondi_api.estimates.provider import EstimateProvider
 from khondi_api.estimates.schemas import (
     Category,
     EstimateInput,
@@ -21,14 +27,26 @@ from khondi_api.estimates.schemas import (
 )
 from khondi_api.settings import get_settings
 
-MODELS = ("claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5")
+Vendor = Literal["openai", "anthropic"]
+Model = tuple[Vendor, str]
+MODELS: tuple[Model, ...] = (
+    ("openai", "gpt-6-luna"),
+    ("openai", "gpt-6.2-sol"),
+    ("openai", "gpt-6.3-astra"),
+    ("anthropic", "claude-haiku-5-5"),
+    ("anthropic", "claude-sonnet-5-5"),
+    ("anthropic", "claude-opus-5-5"),
+)
 _MICROS_PER_DOLLAR = 1_000_000
 _CAP = 5 * _MICROS_PER_DOLLAR
-_PRICING_PAGE = "https://platform.claude.com/docs/en/about-claude/pricing"
+_PRICING_PAGES: dict[Vendor, str] = {
+    "openai": "https://developers.openai.com/api/docs/pricing",
+    "anthropic": "https://platform.claude.com/docs/en/about-claude/pricing",
+}
 
 Distance = Literal["local", "regional", "domestic", "remote"]
 Band = tuple[Decimal, Decimal]
-Runner = Callable[[str, "ComparisonCase"], Awaitable[list[ProviderResult]]]
+Runner = Callable[[Model, "ComparisonCase"], Awaitable[list[ProviderResult]]]
 
 
 class ComparisonCase(BaseModel):
@@ -59,6 +77,7 @@ class Prices:
 
 @dataclass
 class Candidate:
+    vendor: Vendor
     model: str
     valid: int = 0
     lines: int = 0
@@ -79,7 +98,7 @@ def load_suite() -> ComparisonSuite:
     )
 
 
-def choose_model(candidates: list[Candidate], case_count: int) -> str | None:
+def choose_model(candidates: list[Candidate], case_count: int) -> Model | None:
     cheapest = min(
         (
             candidate
@@ -89,10 +108,15 @@ def choose_model(candidates: list[Candidate], case_count: int) -> str | None:
             and candidate.lines > 0
             and candidate.plausible * 100 >= candidate.lines * 95
         ),
-        key=lambda candidate: (candidate.accounted_cost, candidate.observed_cost, candidate.model),
+        key=lambda candidate: (
+            candidate.accounted_cost,
+            candidate.observed_cost,
+            candidate.model,
+            candidate.vendor,
+        ),
         default=None,
     )
-    return cheapest.model if cheapest else None
+    return (cheapest.vendor, cheapest.model) if cheapest else None
 
 
 def _plausible(suite: ComparisonSuite, case: ComparisonCase, result: ProviderSuccess) -> int:
@@ -113,21 +137,22 @@ def _plausible(suite: ComparisonSuite, case: ComparisonCase, result: ProviderSuc
 
 async def compare(
     suite: ComparisonSuite,
-    prices: dict[str, Prices],
+    prices: dict[Model, Prices],
     input_ceiling: int,
     output_ceiling: int,
     run_case: Runner,
 ) -> tuple[list[Candidate], bool]:
-    candidates = [Candidate(model) for model in MODELS]
+    candidates = [Candidate(*model) for model in prices]
     spent = Decimal(0)
     for candidate in candidates:
-        rates = prices[candidate.model]
+        model = (candidate.vendor, candidate.model)
+        rates = prices[model]
         call_ceiling = rates.cost(input_ceiling, output_ceiling)
         for case in suite.cases:
             if spent + 2 * call_ceiling > _CAP:
                 return candidates, True
             started = perf_counter()
-            results = await run_case(candidate.model, case)
+            results = await run_case(model, case)
             candidate.latencies.append(int((perf_counter() - started) * 1000))
             for result in results:
                 cost = Decimal(0)
@@ -158,32 +183,38 @@ def _percentile(values: list[int], percentile: float) -> str:
 
 def _report(
     candidates: list[Candidate],
-    prices: dict[str, Prices],
+    prices: dict[Model, Prices],
     case_count: int,
     input_ceiling: int,
     stopped: bool,
+    skipped: list[Vendor],
 ) -> str:
     selected = choose_model(candidates, case_count)
     report = [
-        "# Claude estimate model comparison",
+        "# Estimate model comparison",
         "",
         f"Run date (UTC) {datetime.now(UTC).date()}. Effort low.",
-        f"Operator-entered rates from [Anthropic pricing]({_PRICING_PAGE}).",
+        *(
+            f"Operator-entered rates from [{vendor} pricing]({_PRICING_PAGES[vendor]})."
+            for vendor in dict.fromkeys(vendor for vendor, _ in prices)
+        ),
+        *(f"Skipped **{vendor}** because no credentials were configured." for vendor in skipped),
         f"Configured input ceiling {input_ceiling} tokens per attempt.",
         "",
-        "| Model | USD/M input · output | Cases run | Schema valid | In band | Refusals "
+        "| Vendor | Model | USD/M input · output | Cases run | Schema valid | In band | Refusals "
         "| Legitimate refusals | p50 ms | p95 ms | Input tokens | Peak input | Output tokens "
         "| Reported usage cost | Cost including unreported attempts |",
-        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: "
+        "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: "
         "| ---: | ---: |",
     ]
     for candidate in candidates:
-        rates = prices[candidate.model]
+        rates = prices[candidate.vendor, candidate.model]
         done = len(candidate.latencies)
         valid = f"{candidate.valid}/{done}" if done else "—"
         plausible = f"{candidate.plausible / candidate.lines:.1%}" if candidate.lines else "—"
         report.append(
-            f"| {candidate.model} | {rates.input_per_million} · {rates.output_per_million} "
+            f"| {candidate.vendor} | {candidate.model} "
+            f"| {rates.input_per_million} · {rates.output_per_million} "
             f"| {done}/{case_count} | {valid} | {plausible} | {candidate.refusals} "
             f"| {candidate.legitimate_refusals} | {_percentile(candidate.latencies, 0.50)} "
             f"| {_percentile(candidate.latencies, 0.95)} | {candidate.input_tokens} "
@@ -191,7 +222,9 @@ def _report(
             f"| ${candidate.observed_cost / _MICROS_PER_DOLLAR:.6f} "
             f"| ${candidate.accounted_cost / _MICROS_PER_DOLLAR:.6f} |"
         )
-    report.extend(["", f"Selected **{selected}**." if selected else "No model qualified."])
+    report.extend(
+        ["", f"Selected **{selected[0]} / {selected[1]}**." if selected else "No model qualified."]
+    )
     if stopped:
         report.append("Stopped before the next case could exceed the $5.00 cap.")
     return "\n".join(report) + "\n"
@@ -210,29 +243,67 @@ def _read_price(model: str, direction: str) -> Decimal:
     return value
 
 
-async def main() -> None:
+async def main(include_anthropic: bool = False) -> None:
     settings = get_settings()
     input_ceiling = settings.ESTIMATE_MAX_INPUT_TOKENS
     output_ceiling = settings.ESTIMATE_MAX_OUTPUT_TOKENS
     suite = load_suite()
-    sys.stderr.write(f"Use the current standard rates from {_PRICING_PAGE}\n")
-    prices = {
-        model: Prices(_read_price(model, "input"), _read_price(model, "output")) for model in MODELS
-    }
-    async with make_anthropic_client() as client:
-
-        async def run_case(model: str, case: ComparisonCase) -> list[ProviderResult]:
-            provider = AnthropicEstimateProvider(
-                client, model, "low", input_ceiling, output_ceiling
+    skipped: list[Vendor] = []
+    factories: dict[Vendor, Callable[[str], EstimateProvider]] = {}
+    async with AsyncExitStack() as clients:
+        try:
+            openai = make_openai_client()
+        except OpenAIError as error:
+            # The pinned SDK rejects absent and empty credentials during construction.
+            if not str(error).startswith("Missing credentials."):
+                raise
+            skipped.append("openai")
+        else:
+            await clients.enter_async_context(openai)
+            factories["openai"] = partial(
+                OpenAIEstimateProvider,
+                openai,
+                effort="low",
+                input_ceiling=input_ceiling,
+                output_ceiling=output_ceiling,
             )
+
+        if include_anthropic:
+            anthropic = await clients.enter_async_context(make_anthropic_client())
+            if any(anthropic.auth_headers.values()) or anthropic.custom_auth is not None:
+                factories["anthropic"] = partial(
+                    AnthropicEstimateProvider,
+                    anthropic,
+                    effort="low",
+                    input_ceiling=input_ceiling,
+                    output_ceiling=output_ceiling,
+                )
+            else:
+                skipped.append("anthropic")
+
+        for vendor in factories:
+            sys.stderr.write(f"Use the current standard rates from {_PRICING_PAGES[vendor]}\n")
+        prices = {
+            (vendor, model): Prices(_read_price(model, "input"), _read_price(model, "output"))
+            for vendor, model in MODELS
+            if vendor in factories
+        }
+
+        async def run_case(model: Model, case: ComparisonCase) -> list[ProviderResult]:
+            vendor, model_id = model
+            provider = factories[vendor](model_id)
             result = await provider.estimate(case.trip)
             if isinstance(result, ProviderFailure) and result.kind == "invalid_output":
                 return [result, await provider.estimate(case.trip)]
             return [result]
 
         candidates, stopped = await compare(suite, prices, input_ceiling, output_ceiling, run_case)
-    sys.stdout.write(_report(candidates, prices, len(suite.cases), input_ceiling, stopped))
+    sys.stdout.write(_report(candidates, prices, len(suite.cases), input_ceiling, stopped, skipped))
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    parser = argparse.ArgumentParser(description="Compare estimates within a single $5.00 cap.")
+    parser.add_argument(
+        "--include-anthropic", action="store_true", help="also run the three Claude candidates"
+    )
+    asyncio.run(main(include_anthropic=parser.parse_args().include_anthropic))

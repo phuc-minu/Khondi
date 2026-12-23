@@ -8,6 +8,7 @@ from anthropic import AsyncAnthropic
 from arq.connections import ArqRedis
 from asyncpg import PostgresError
 from fastapi import FastAPI, Request, Response, status
+from openai import AsyncOpenAI
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from redis.asyncio import Redis
 from redis.exceptions import ConnectionError as RedisConnectionError
@@ -19,6 +20,7 @@ from khondi_api.connections import postgres_options
 from khondi_api.estimates import routes as estimate_routes
 from khondi_api.estimates.anthropic import make_anthropic_client
 from khondi_api.estimates.attempt import EstimateError
+from khondi_api.estimates.openai import make_openai_client
 from khondi_api.settings import get_settings
 from khondi_api.telemetry import setup_telemetry
 
@@ -80,12 +82,14 @@ async def load_settings() -> None:
     settings.redis_dsn
     if settings.ESTIMATE_PROVIDER == "anthropic":
         app.state.estimate_client = make_anthropic_client()
+    elif settings.ESTIMATE_PROVIDER == "openai":
+        app.state.estimate_client = make_openai_client()
 
 
 @app.on_event("shutdown")
 async def close_estimate_client() -> None:
     client = getattr(app.state, "estimate_client", None)
-    if isinstance(client, AsyncAnthropic):
+    if isinstance(client, (AsyncAnthropic, AsyncOpenAI)):
         await client.close()
         del app.state.estimate_client
 
