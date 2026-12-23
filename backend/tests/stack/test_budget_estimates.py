@@ -28,8 +28,13 @@ class EstimateLog(BaseModel):
 def test_authenticated_fixture_accounts_for_spend_and_rejects_denied_requests(
     stack: StackSettings, compose: Compose, database: Database
 ) -> None:
+    key_file = os.environ.get("STACK_CLERK_SIGNING_KEY_FILE")
+    if key_file is None:
+        # CI must never skip this check; a developer's stack may use a real provider and key.
+        assert not os.environ.get("CI"), "CI must provide STACK_CLERK_SIGNING_KEY_FILE."
+        pytest.skip("Needs the CI test stack; see docs/infra/local-setup.md.")
     assert compose.text("exec", "-T", "api", "printenv", "ESTIMATE_PROVIDER") == "fixture"
-    signing_key = Path(os.environ["STACK_CLERK_SIGNING_KEY_FILE"]).read_bytes()
+    signing_key = Path(key_file).read_bytes()
     subject = f"t0026-{uuid4().hex}"
     origin = f"T0026 Synthetic Origin {uuid4().hex}"
     start = datetime.now(ZoneInfo("America/Chicago")).date() + timedelta(days=2)
