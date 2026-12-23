@@ -9,6 +9,7 @@ The suite restarts services but never removes volumes, and it creates and drops 
 from __future__ import annotations
 
 import asyncio
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -106,3 +107,20 @@ def compose() -> Compose:
 @pytest.fixture(scope="session")
 def database(stack: StackSettings) -> Database:
     return Database(stack.database_url)
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Runs fixture_stack tests only on a stack built for them (see local-setup.md).
+
+    A developer's stack may hold a real provider key, so those tests are left out of the run
+    rather than pointed at it. CI builds the fixture stack and must never leave them out.
+    """
+    fixture_only = [item for item in items if item.get_closest_marker("fixture_stack")]
+    if not fixture_only or "not stack" in (config.getoption("markexpr") or ""):
+        return  # nothing to decide, or a run that leaves every stack test out anyway
+    if os.environ.get("STACK_CLERK_SIGNING_KEY_FILE"):
+        return
+    if os.environ.get("CI"):
+        raise pytest.UsageError("CI must provide STACK_CLERK_SIGNING_KEY_FILE.")
+    config.hook.pytest_deselected(items=fixture_only)
+    items[:] = [item for item in items if item not in fixture_only]

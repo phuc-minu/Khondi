@@ -172,7 +172,7 @@ uv run pytest -m stack --no-cov
   - It runs `docker compose down` and `up --wait` once, and `docker compose run --rm migrate`.
   - It creates and then drops tables named `t0008_*` and a scratch database `t0008_restore_check`. It touches nothing else.
   - It never deletes volumes and never runs `dev-reset.py`, so your data stays.
-- **The signed-in estimate check (T0026) is skipped locally.** `test_budget_estimates.py` needs a stack built for it: `ESTIMATE_PROVIDER=fixture`, a daily limit of 1, synthetic prices, and a test-only signing key whose public half is `CLERK_JWT_KEY`. CI creates all of that in the `stack` job. Your normal local stack may use a real provider and key, so the test skips unless `STACK_CLERK_SIGNING_KEY_FILE` is set. Never point it at a stack that holds a real provider key.
+- **The signed-in estimate check (T0026) is left out locally.** `test_budget_estimates.py` needs a stack built for it: `ESTIMATE_PROVIDER=fixture`, a daily limit of 1, synthetic prices, and a test-only signing key whose public half is `CLERK_JWT_KEY`. CI creates all of that in the `stack` job. Your normal local stack may use a real provider and key, so the suite deselects it unless `STACK_CLERK_SIGNING_KEY_FILE` is set. Never point it at a stack that holds a real provider key.
 
   Even so, don't run it while you are in the middle of something on the stack that a restart would interrupt.
 - **The plain `uv run pytest`** in `backend/` skips these tests, because they need a running stack.
