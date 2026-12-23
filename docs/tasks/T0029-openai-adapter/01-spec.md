@@ -11,8 +11,8 @@
 | Related | epic #94, #96 (T0026); T0021 (port), T0025 (Claude adapter and comparison); [ADR-0002 v2](../../architecture/ADR-0002-signed-in-ai-budgeting.md) sections 5–8 |
 
 ## Decision this spec records
-- **Owner direction (2026-12-23):** use an **OpenAI key for now**, and compare models from more than one vendor. This amends O3 (Claude only, 2026-12-03), which narrowed ADR-0002 section 5's multi-vendor bake-off. The vendor-neutral `EstimateProvider` port was built for this, so no port change is expected.
-- **Why now:** the Anthropic key is not usable yet (the T0025 comparison ran with every call rejected, 0 tokens, $0 billed). An OpenAI key is available, so the comparison and live estimates can proceed.
+- **Owner direction (2026-12-23):** compare models from **both Anthropic and OpenAI**. The owner now holds a key for each (an earlier instruction to use only an OpenAI key was withdrawn the same day). This amends O3 (Claude only, 2026-12-03), which narrowed ADR-0002 section 5's multi-vendor bake-off. The vendor-neutral `EstimateProvider` port was built for this, so no port change is expected.
+- **Sequencing:** the Claude-only T0025 comparison is run first, under the T0025 approval (at most $5, merged in #108), and its report is the Claude evidence. T0029 adds the OpenAI adapter and an OpenAI comparison with its own cap. The final model choice reads both reports and picks the cheapest qualifying candidate across vendors.
 - **The Claude adapter stays.** Nothing from T0025 is removed. Vendors are chosen by configuration.
 
 ## Scope
@@ -31,12 +31,12 @@
    - **Telemetry and data:** identical to the Claude adapter. Only `EstimateInput` trip fields leave Khondi. Never prompts, trip text, response text or credentials in logs or spans.
    - `routes.get_provider` builds the adapter that `ESTIMATE_PROVIDER` names.
 4. **Comparison across vendors** (`backend/evals/estimate_comparison.py`, `estimate_cases.json`):
-   - Generalise the existing script so each candidate is a (vendor, model) pair. A candidate whose vendor key is absent is **skipped and reported as skipped**, never treated as a failure. With only `OPENAI_API_KEY` set, only OpenAI candidates run.
+   - Generalise the existing script so each candidate is a (vendor, model) pair. A candidate whose vendor key is absent is **skipped and reported as skipped**, never treated as a failure. The run this spec approves covers the OpenAI candidates; Claude candidates run in the same run only if the operator asks, and then count against the same cap.
    - **OpenAI candidates:** three models chosen by Codex from OpenAI's current models page at run time, one small and fast, one mid, one top. Codex records the page URL, the date and the exact model IDs in the handoff. **Claude reviews the list before the paid run.** Claude candidates stay as in T0025.
-   - The 20 cases, plausibility bands, metrics, selection rule and report format are unchanged, plus a Vendor column. The selection rule still picks the cheapest candidate that qualifies, across all vendors that ran.
-   - **Hard budget:** one **$5.00** cap for the whole run, across vendors, counted from each call's worst case as in T0025. Prices are typed in at run time from each vendor's official pricing page and recorded with the date.
+   - The 20 cases, plausibility bands, metrics, selection rule and report format are unchanged, plus a Vendor column. The selection rule still picks the cheapest candidate that qualifies. When the T0025 Claude report and the OpenAI report both exist, the decision note compares them side by side, with each report's date and prices.
+   - **Hard budget:** one **$5.00** cap for each run, across the vendors in that run, counted from each call's worst case as in T0025. Prices are typed in at run time from each vendor's official pricing page and recorded with the date.
    - Same output rules: a Markdown report on stdout with no prompts, trip text or credentials.
-   - **Who runs it:** Claude runs it on the owner's instruction, with prices verified from the vendor's official page, because the owner has delegated this run. The key stays in the git-ignored `.env`. No agent reads, prints or copies it.
+   - **Who runs it:** Claude runs it on the owner's instruction, with prices verified from the vendor's official page, because the owner delegated the runs. Each key stays in the git-ignored `.env`. No agent reads, prints or copies it.
 5. **Tests (CI, no network, no key):** the adapter through the real `AsyncOpenAI` client with an `httpx.MockTransport` returning synthetic responses (labelled synthetic), covering the same cases as T0025 Scope 5: success; malformed JSON; missing category; truncated and refused output; 429 retried once then rate limited; 500; timeout; 401 and 404; the input-ceiling refusal; telemetry fields only; no identity in the request body; settings validation for `openai` without a model. Plus comparison tests: a skipped vendor is reported as skipped, the $5 stop holds across vendors, and the selection rule picks across vendors.
 
 **Out of scope:** Azure or hosted OpenAI endpoints, any federation or hosting credentials, other vendors, prompt changes beyond what structured outputs needs (a change bumps `PROMPT_VERSION`), turning live estimates on in a deployed environment, the T0026 end-to-end path and live check.
@@ -51,12 +51,12 @@
 
 ## Owner actions (hard boundary; not done by agents)
 1. Create a dedicated OpenAI API key for Khondi (a project key with a monthly spend limit at or below the O4 cap, not a personal or admin key). Put it only in the repo-root `.env` as `OPENAI_API_KEY`. Do not paste it into chat, issues or PRs.
-2. Approve the comparison spend of **at most $5** in total (merging this spec approves it).
-3. Fixing the Anthropic key is optional and can happen later; the comparison then includes Claude automatically.
+2. Approve the OpenAI comparison spend of **at most $5** (merging this spec approves it). The Claude comparison's own $5 was approved by T0025.
+3. Keep the Anthropic key in `.env` too if you want Claude candidates in the same run. It is not needed for the OpenAI run.
 4. Hosted use of any vendor key needs separate credential and Azure approvals that this spec does not grant.
 
 ## Size
 About 200–300 lines of non-test code plus tests. One PR. Codex says so if it is larger.
 
 ## Approval request
-Phil, please merge this spec PR to approve **T0029 spec v1**, including the comparison spend of at most $5. Codex will not start before then.
+Phil, please merge this spec PR to approve **T0029 spec v1**, including an OpenAI comparison spend of at most $5. Codex will not start before then.
