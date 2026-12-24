@@ -1,5 +1,7 @@
 import logging
-from collections.abc import AsyncIterator
+from asyncio import CancelledError
+from collections.abc import AsyncIterator, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from time import perf_counter
 from uuid import UUID, uuid4
@@ -25,10 +27,11 @@ class Attempt:
     output_tokens: int = 0
     cost_microdollars: int = 0
     account: str | None = None
+    attempts: int = 0
 
 
-async def track_attempt() -> AsyncIterator[Attempt]:
-    attempt = Attempt()
+@contextmanager
+def record_attempt(attempt: Attempt, *, include_identifiers: bool = True) -> Iterator[Attempt]:
     started = perf_counter()
     outcome: object = "internal_error"
     try:
@@ -37,11 +40,20 @@ async def track_attempt() -> AsyncIterator[Attempt]:
     except EstimateError as error:
         outcome = error.body["code"]
         raise
+    except CancelledError:
+        if not include_identifiers:
+            outcome = "cancelled"
+        raise
     finally:
+        request_fields: dict[str, object] = {"attempts": attempt.attempts}
+        if include_identifiers:
+            request_fields = {"estimate_id": attempt.id}
+            if attempt.account:
+                request_fields["account"] = attempt.account
         logger.info(
             "estimate.request",
             extra={
-                "estimate_id": attempt.id,
+                **request_fields,
                 "outcome": outcome,
                 "model": attempt.model,
                 "prompt_version": attempt.prompt_version,
@@ -49,6 +61,10 @@ async def track_attempt() -> AsyncIterator[Attempt]:
                 "output_tokens": attempt.output_tokens,
                 "latency_ms": round((perf_counter() - started) * 1000),
                 "cost_microdollars": attempt.cost_microdollars,
-                **({"account": attempt.account} if attempt.account else {}),
             },
         )
+
+
+async def track_attempt() -> AsyncIterator[Attempt]:
+    with record_attempt(Attempt()) as attempt:
+        yield attempt

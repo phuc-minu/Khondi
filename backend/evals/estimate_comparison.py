@@ -33,7 +33,6 @@ MODELS: tuple[Model, ...] = (
     ("openai", "gpt-6-luna"),
     ("openai", "gpt-6.2-sol"),
     ("openai", "gpt-6.3-astra"),
-    ("anthropic", "claude-haiku-5-5"),
     ("anthropic", "claude-sonnet-5-5"),
     ("anthropic", "claude-opus-5-5"),
 )

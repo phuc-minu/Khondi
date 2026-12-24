@@ -56,7 +56,7 @@ class BudgetEstimate(BaseModel):
     options: list[BudgetOption]
 
 
-def _budget_option(option: ProviderOption, budget: int, generated_at: datetime) -> BudgetOption:
+def budget_option(option: ProviderOption, budget: int, generated_at: datetime) -> BudgetOption:
     lines = [
         EstimateLine(
             category=line.category,
@@ -149,7 +149,7 @@ async def generate(
         ) != destination_key(trip.destination):
             continue
         generated_at = datetime.now(UTC)
-        summaries = [_budget_option(option, budget, generated_at) for option in options]
+        summaries = [budget_option(option, budget, generated_at) for option in options]
         if any(
             line.amount_cents > 10 * budget
             or sum(item.amount_cents for item in line.breakdown) != line.amount_cents
