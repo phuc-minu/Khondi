@@ -49,17 +49,25 @@ def use_openai(
     monkeypatch.setenv("ESTIMATE_PRICE_INPUT_PER_MTOK_USD", "1")
     monkeypatch.setenv("ESTIMATE_PRICE_OUTPUT_PER_MTOK_USD", "1")
     monkeypatch.setenv("ESTIMATE_MONTHLY_CAP_USD", cap)
-    monkeypatch.setattr(
-        "khondi_api.main.make_openai_client",
-        lambda: AsyncOpenAI(
+
+    def make_mock_client() -> AsyncOpenAI:
+        client = AsyncOpenAI(
             api_key="synthetic",
             http_client=httpx.AsyncClient(transport=httpx.MockTransport(handle)),
-        ),
-    )
+        )
+        # Load the SDK's lazy Responses resource during test setup, outside the API deadline.
+        _ = client.responses.with_raw_response
+        return client
+
+    monkeypatch.setattr("khondi_api.main.make_openai_client", make_mock_client)
 
 
 def value(database: str, statement: str) -> object:
     return asyncio.run(fetch_value(database, statement))
+
+
+def request_summaries(log_lines: LogLines) -> list[dict[str, object]]:
+    return [line for line in log_lines() if line["message"] == "estimate.request"]
 
 
 def test_fixture_routes_reject_untrusted_state_and_replay(
@@ -98,6 +106,14 @@ def test_fixture_routes_reject_untrusted_state_and_replay(
         assert [
             line["prompt_version"] for line in log_lines() if line["message"] == "anywhere.provider"
         ] == ["anywhere-list-v1"]
+        summaries = request_summaries(log_lines)
+        assert [row["outcome"] for row in summaries] == [
+            "unauthenticated",
+            "ok",
+            *(["report_invalid"] * 3),
+            *(["invalid_input"] * 2),
+        ]
+        assert [row["attempts"] for row in summaries] == [0, 1, 0, 0, 0, 0, 0]
 
         for _ in range(2):
             result = client.post(DETAIL, json=selection, headers=headers)
@@ -127,6 +143,9 @@ def test_fixture_routes_reject_untrusted_state_and_replay(
         "expires_at",
     }
     logs = json.dumps(log_lines())
+    assert report["report_id"] not in logs
+    for summary in request_summaries(log_lines):
+        assert {"estimate_id", "report_id", "report_token", "account"}.isdisjoint(summary)
     for private in (
         "Fixture origin",
         "Synthetic instructions",
@@ -156,6 +175,7 @@ def test_luna_reserves_each_of_twelve_attempts(
     database: str,
     fixture_mode: None,
     private_key: rsa.RSAPrivateKey,
+    log_lines: LogLines,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     full = sample().estimate
@@ -248,6 +268,20 @@ def test_luna_reserves_each_of_twelve_attempts(
     assert value(database, "SELECT count(*) FROM estimate_reservation") == 0
     assert value(database, "SELECT spent_microdollars FROM estimate_spend") == 2400
     assert value(database, "SELECT count FROM estimate_usage") == 1
+    summaries = request_summaries(log_lines)
+    assert [row["outcome"] for row in summaries] == ["ok", *(["ok", "detail_exhausted"] * 5)]
+    assert [row["prompt_version"] for row in summaries] == [
+        "anywhere-list-v1",
+        *(["anywhere-detail-v1"] * 10),
+    ]
+    for row in summaries:
+        succeeded = row["outcome"] == "ok"
+        assert row["model"] == "gpt-6-luna"
+        assert row["attempts"] == (2 if succeeded else 0)
+        assert row["input_tokens"] == (500 if succeeded else 0)
+        assert row["output_tokens"] == (700 if succeeded else 0)
+        assert row["cost_microdollars"] == (400 if succeeded else 0)
+        assert isinstance(row["latency_ms"], int) and row["latency_ms"] >= 0
 
 
 @pytest.mark.parametrize(
@@ -269,6 +303,7 @@ def test_list_failure_is_bounded(
     database: str,
     fixture_mode: None,
     private_key: rsa.RSAPrivateKey,
+    log_lines: LogLines,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     listing = AnywhereList.from_estimate(sample().estimate)
@@ -321,6 +356,13 @@ def test_list_failure_is_bounded(
     assert value(database, "SELECT spent_microdollars FROM estimate_spend") == expected
     assert value(database, "SELECT count(*) FROM anywhere_claim") == 0
     assert value(database, "SELECT count(*) FROM estimate_reservation") == 0
+    (summary,) = request_summaries(log_lines)
+    known = calls if failure not in {"timeout", "rate_limit", "sdk_invalid"} else 0
+    assert summary["outcome"] == response.json()["code"]
+    assert summary["attempts"] == calls
+    assert summary["input_tokens"] == 250 * known
+    assert summary["output_tokens"] == 350 * known
+    assert summary["cost_microdollars"] == expected
 
 
 def test_preflight_and_limit_call_no_provider(
@@ -442,6 +484,7 @@ def test_cancelled_retry_settles_reported_and_unreported_usage(
     database: str,
     fixture_mode: None,
     private_key: rsa.RSAPrivateKey,
+    log_lines: LogLines,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     async def run() -> None:
@@ -475,3 +518,9 @@ def test_cancelled_retry_settles_reported_and_unreported_usage(
         assert await fetch_value(database, "SELECT count(*) FROM estimate_inflight") == 0
 
     asyncio.run(run())
+    (summary,) = request_summaries(log_lines)
+    assert summary["outcome"] == "cancelled"
+    assert summary["attempts"] == 2
+    assert summary["input_tokens"] == 250
+    assert summary["output_tokens"] == 350
+    assert summary["cost_microdollars"] == 1410

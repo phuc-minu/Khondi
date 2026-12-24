@@ -24,12 +24,13 @@ from khondi_api.estimates.anywhere_provider import (
     DETAIL,
     INPUT_CEILING,
     LIST,
+    MODEL,
     Prompt,
     Result,
     fixture_detail,
     fixture_list,
 )
-from khondi_api.estimates.attempt import EstimateError
+from khondi_api.estimates.attempt import Attempt, EstimateError, record_attempt
 from khondi_api.estimates.claims import DetailClaim, report_time
 from khondi_api.estimates.limits import count_request, in_flight, reserve, settle
 from khondi_api.estimates.report_token import ReportState, sign_report, verify_report
@@ -40,6 +41,7 @@ from khondi_api.settings import Settings, get_settings
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+_REPORT_PATH = "/v1/anywhere-reports"
 
 
 class IssuedAnywhereReport(AnywhereReport):
@@ -55,6 +57,17 @@ def unavailable(reason: str = "unavailable") -> EstimateError:
 
 def cost(input_tokens: int, output_tokens: int) -> int:
     return ceil(Decimal("0.10") * input_tokens + Decimal("0.50") * output_tokens)
+
+
+async def track_anywhere(
+    request: Request, settings: Annotated[Settings, Depends(get_settings)]
+) -> AsyncIterator[Attempt]:
+    model = MODEL if settings.ESTIMATE_PROVIDER == "openai" else settings.ESTIMATE_PROVIDER
+    prompt = LIST if request.url.path == _REPORT_PATH else DETAIL
+    with record_attempt(
+        Attempt(model=model, prompt_version=prompt.version), include_identifiers=False
+    ) as attempt:
+        yield attempt
 
 
 async def complete_transaction(operation: Coroutine[None, None, None]) -> None:
@@ -80,6 +93,7 @@ class AnywhereSession:
     client: AsyncOpenAI | None
     cap: int
     started: float
+    attempt: Attempt
 
     async def generate[T: BaseModel, U](
         self,
@@ -122,6 +136,7 @@ class AnywhereSession:
                     raise failure if index else unavailable("timeout")
                 charged = maximum
                 provider_started = True
+                self.attempt.attempts += 1
                 started = perf_counter()
                 try:
                     async with asyncio.timeout_at(deadline):
@@ -141,12 +156,20 @@ class AnywhereSession:
                         },
                     )
                 usage = result.usage if isinstance(result, ProviderFailure) else result[1]
-                if usage is not None and self.client is not None:
-                    charged = cost(usage.input_tokens, usage.output_tokens)
+                if usage is not None:
+                    self.attempt.input_tokens += usage.input_tokens
+                    self.attempt.output_tokens += usage.output_tokens
+                    if self.client is not None:
+                        charged = cost(usage.input_tokens, usage.output_tokens)
             finally:
                 if admitted:
+
+                    async def settle_charge() -> None:
+                        await settle(self.engine, month, identifier, charged)
+                        self.attempt.cost_microdollars += charged
+
                     try:
-                        await complete_transaction(settle(self.engine, month, identifier, charged))
+                        await complete_transaction(settle_charge())
                     finally:
                         if claim is not None and not provider_started:
                             await complete_transaction(claim.release(unstarted=True))
@@ -170,6 +193,7 @@ async def session(
     settings: Settings,
     account: VerifiedAccount,
     started: float,
+    attempt: Attempt,
 ) -> AsyncIterator[AnywhereSession]:
     key = settings.REPORT_SIGNING_KEY
     if key is None or settings.ESTIMATE_PROVIDER == "anthropic":
@@ -187,6 +211,7 @@ async def session(
             client,
             floor(settings.ESTIMATE_MONTHLY_CAP_USD * 1_000_000),
             started,
+            attempt,
         )
     except (SQLAlchemyError, OSError):
         raise unavailable() from None
@@ -195,18 +220,19 @@ async def session(
 
 
 @router.post(
-    "/v1/anywhere-reports",
+    _REPORT_PATH,
     response_model=IssuedAnywhereReport,
     openapi_extra=request_schema(EstimateRequest),
 )
 async def create_report(
     request: Request,
     response: Response,
+    attempt: Annotated[Attempt, Depends(track_anywhere)],
     account: Annotated[VerifiedAccount, Depends(verify_session)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> IssuedAnywhereReport:
     started = asyncio.get_running_loop().time()
-    async with session(request, settings, account, started) as work:
+    async with session(request, settings, account, started, attempt) as work:
         trip = await parse_request(request, EstimateRequest)
         if trip.destination is not None:
             raise EstimateError(422, "invalid_input", "Leave the destination blank for Anywhere.")
@@ -240,11 +266,12 @@ async def create_report(
 async def create_detail(
     request: Request,
     response: Response,
+    attempt: Annotated[Attempt, Depends(track_anywhere)],
     account: Annotated[VerifiedAccount, Depends(verify_session)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> BudgetOption:
     started = asyncio.get_running_loop().time()
-    async with session(request, settings, account, started) as work:
+    async with session(request, settings, account, started, attempt) as work:
         selection = await parse_request(request, DetailSelection)
         now = await report_time(work.engine)
         state = verify_report(selection.report_token, account.subject, work.key, now)
