@@ -63,7 +63,7 @@ def trip(start_in: int = 1, nights: int = 3, **overrides: object) -> dict[str, o
     start = datetime.now(ZoneInfo("America/Chicago")).date() + timedelta(days=start_in)
     return {
         "origin": ORIGIN,
-        "destination": "new-orleans",
+        "destination": "Tokyo",
         "start_date": start.isoformat(),
         "end_date": (start + timedelta(days=nights)).isoformat(),
         "adults": 2,
@@ -98,7 +98,7 @@ def database(fresh_database: str, monkeypatch: pytest.MonkeyPatch, configured: N
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize(("cap", "status"), [("0.01", 503), ("0.012", 502)])
+@pytest.mark.parametrize(("cap", "status"), [("0.019199", 503), ("0.0192", 502)])
 @pytest.mark.parametrize("vendor", ["anthropic", "openai"])
 def test_live_adapter_keeps_api_reservation_across_sdk_retry(
     database: str,
@@ -144,7 +144,7 @@ def test_live_adapter_keeps_api_reservation_across_sdk_retry(
         assert len(wire) == 2
         assert (
             asyncio.run(fetch_value(database, "SELECT spent_microdollars FROM estimate_spend"))
-            == 6600
+            == 10200
         )
     assert (
         asyncio.run(fetch_value(database, "SELECT reserved_microdollars FROM estimate_spend")) == 0
@@ -247,7 +247,8 @@ def test_rejected_requests_do_not_write_or_call_provider(
             trip(children=7),
             trip(budget_usd=99),
             trip(budget_usd=100001),
-            trip(destination="invalid-destination"),
+            trip(destination=" 🌍 "),
+            trip(destination="x" * 81),
             trip() | {"private-extra-field": "private-value"},
         ]
         for invalid in bad_trips:
@@ -259,11 +260,16 @@ def test_rejected_requests_do_not_write_or_call_provider(
             for submitted in (
                 "private-extra-field",
                 "private-value",
-                "invalid-destination",
+                "🌍",
+                "x" * 81,
                 ORIGIN,
             ):
                 assert submitted not in response.text
         assert client.post(PATH, content=b"invalid", headers=valid_header).status_code == 422
+        for destination in ("x", "x" * 81):
+            response = client.post(PATH, json=trip(destination=destination), headers=valid_header)
+            assert response.status_code == 422
+            assert [issue["field"] for issue in response.json()["fields"]] == ["destination"]
     assert fake.calls == 0
     for table in ("estimate_usage", "estimate_inflight", "estimate_spend", "estimate_reservation"):
         assert asyncio.run(fetch_value(database, f"SELECT count(*) FROM {table}")) == 0
@@ -331,6 +337,12 @@ def test_fixture_totals_and_telemetry(
             assert body["total_cents"] == 300000
             assert body["difference_cents"] == budget * 100 - 300000
             assert body["status"] == status
+            for line in body["lines"]:
+                assert line["explanation"]
+                assert 1 <= len(line["breakdown"]) <= 6
+                assert (
+                    sum(item["amount_cents"] for item in line["breakdown"]) == line["amount_cents"]
+                )
     request_logs = [row for row in log_lines() if row["message"] == "estimate.request"]
     assert len(request_logs) == 3
     latest = request_logs[-1]
@@ -339,14 +351,14 @@ def test_fixture_totals_and_telemetry(
     assert latest["estimate_id"] == body["estimate_id"]
     assert latest["outcome"] == "ok"
     assert latest["model"] == "fixture"
-    assert latest["prompt_version"] == "estimate-v1"
+    assert latest["prompt_version"] == "estimate-v2"
     assert latest["input_tokens"] == 250
     assert latest["output_tokens"] == 350
     assert latest["cost_microdollars"] == 0
     assert "latency_ms" in latest and latest["trace_id"]
     serialized = json.dumps(latest)
     start_date = str(trip(start_in=DISTANT)["start_date"])
-    for private in (SUBJECT, ORIGIN, header["Authorization"], start_date):
+    for private in (SUBJECT, ORIGIN, "Tokyo", header["Authorization"], start_date):
         assert private not in serialized
     assert not ({"body", "response", "budget", "adults", "children"} & latest.keys())
 
@@ -415,7 +427,7 @@ def test_monthly_cap_and_expired_reservations(
 ) -> None:
     monkeypatch.setenv("ESTIMATE_PRICE_INPUT_PER_MTOK_USD", "1")
     monkeypatch.setenv("ESTIMATE_PRICE_OUTPUT_PER_MTOK_USD", "1")
-    monkeypatch.setenv("ESTIMATE_MONTHLY_CAP_USD", "0.024")
+    monkeypatch.setenv("ESTIMATE_MONTHLY_CAP_USD", "0.0384")
     fake = GatedProvider(2)
     app.dependency_overrides[get_provider] = lambda: fake
     month = datetime.now(UTC).date().replace(day=1)
@@ -424,9 +436,9 @@ def test_monthly_cap_and_expired_reservations(
         await admin(
             database,
             f"""
-            INSERT INTO estimate_spend VALUES ('{month}', 0, 24000);
+            INSERT INTO estimate_spend VALUES ('{month}', 0, 38400);
             INSERT INTO estimate_reservation VALUES (
-                gen_random_uuid(), '{month}', 24000, now() - interval '11 minutes'
+                gen_random_uuid(), '{month}', 38400, now() - interval '11 minutes'
             );
         """,
         )
@@ -453,7 +465,7 @@ def test_monthly_cap_and_expired_reservations(
                         database,
                         "SELECT spent_microdollars + reserved_microdollars FROM estimate_spend",
                     )
-                    == 24000
+                    == 38400
                 )
                 assert await fetch_value(database, "SELECT count(*) FROM estimate_reservation") == 2
             finally:
@@ -489,6 +501,7 @@ def test_fixture_respects_configured_token_ceiling(
         ("retry", 200, None, 2),
         ("invalid_output", 502, "estimate_incomplete", 2),
         ("large_line", 502, "estimate_incomplete", 2),
+        ("breakdown_mismatch", 502, "estimate_incomplete", 2),
         ("rate_limited", 503, "provider_unavailable", 1),
         ("timeout", 503, "provider_unavailable", 1),
         ("unavailable", 503, "provider_unavailable", 1),
@@ -515,6 +528,10 @@ def test_provider_result_and_settlement(
             results = (failure, failure)
         case "large_line":
             actual.estimate.lines[0].amount_usd = Decimal("30000.01")
+            actual.estimate.lines[0].breakdown[0].amount_usd = Decimal("30000.01")
+            results = (actual, actual)
+        case "breakdown_mismatch":
+            actual.estimate.lines[0].breakdown[0].amount_usd -= Decimal("0.01")
             results = (actual, actual)
         case "rate_limited" | "timeout" | "unavailable":
             results = (ProviderFailure(kind=scenario, usage=actual.usage),)

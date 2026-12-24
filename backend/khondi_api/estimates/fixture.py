@@ -61,7 +61,7 @@ class FixtureEstimateProvider:
         if failure is not None:
             return ProviderFailure(kind=failure, usage=None)
 
-        filename = _RESPONSE_FILES.get(origin, "new-orleans.json")
+        filename = _RESPONSE_FILES.get(origin, "illustrative.json")
         raw = files(__package__).joinpath("fixtures", filename).read_text(encoding="utf-8")
         usage = ProviderUsage(
             model="fixture",

@@ -33,7 +33,7 @@ One line per task. Updated in the same commit as each handoff file. The PR label
 | [T0028](T0028-clerk-core3-upgrade/) | Clerk Core 3 SDK upgrade (epic #94, blocks #96) | merged | #110 (spec v1) | #111 | `04-merge-record.md` |
 | [T0029](T0029-openai-adapter/) | OpenAI estimate adapter and cross-vendor comparison (epic #94, #96) | merged (model: gpt-6-luna) | #113 (spec v1) | #114 | `06-merge-record.md` |
 | [T0026](T0026-signed-in-e2e/) | Signed-in budgeting end-to-end verification and live smoke (#96, epic #94) | Part A merged; Part B (live smoke) pending | #116 (spec v1) | [Draft PR](https://github.com/phuc-minu/Khondi/pulls?q=is%3Apr+head%3Acodex%2FT0026-signed-in-e2e) | `05-merge-record.md` |
-| [T0030](T0030-estimate-breakdown/) | Illustrative breakdown and any destination (epic #94) | awaiting-spec-approval | spec v1 PR | (none) | `01-spec.md` |
+| [T0030](T0030-estimate-breakdown/) | Illustrative breakdown and any destination (epic #94) | in-progress | #118 (spec v1) | (none) | `02-approval.md` |
 | [T0031](T0031-destination-options/) | Five destination options (epic #94, after T0030) | awaiting-spec-approval | spec v1 PR | (none) | `01-spec.md` |
 
 States: `awaiting-plan-approval`, `in-progress`, `needs-claude-review`, `needs-rework`, `ready-to-merge`, `needs-owner-approval`, `blocked`, `merged`, `cancelled`. An issue is closed only after its PR merged and the post-merge `e2e` job on `main` passed. Older task folders may say `ready-for-phil`; that state was retired on 2026-11-23 ([D0001](../decisions/D0001-claude-merges-code.md)).

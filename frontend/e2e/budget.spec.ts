@@ -10,6 +10,7 @@ import estimate from "./fixtures/budget-estimate.json";
 const login = "/login?redirect_url=%2Fbudget";
 const estimateTitle = "Get an AI trip estimate";
 const originLabel = "Leaving from (U.S. city or airport)";
+const destination = "Tokyo, Japan";
 const budgetLabel = "Your total budget (USD)";
 
 function dateIn(days: number): string {
@@ -31,7 +32,7 @@ async function expectDeniedEstimate(page: Page, headers: Record<string, string> 
   const response = await fetch(new URL("/api/budget", page.url()), {
     method: "POST", redirect: "manual", headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify({
-      origin, destination: "new-orleans", start_date: dateIn(2), end_date: dateIn(5),
+      origin, destination, start_date: dateIn(2), end_date: dateIn(5),
       adults: 2, children: 0, budget_usd: 3000,
     }),
   });
@@ -48,6 +49,7 @@ async function expectLoginRedirect(page: Page, headers: Record<string, string>) 
 
 async function fillTrip(page: Page, origin = "SFO", budget = "3000") {
   await page.getByLabel(originLabel).fill(origin);
+  await page.getByLabel("Destination").fill(destination);
   await page.getByLabel("Start date").fill(dateIn(2));
   await page.getByLabel("End date").fill(dateIn(5));
   await page.getByLabel(budgetLabel).fill(budget);
@@ -83,7 +85,7 @@ test("public demo offers a keyboard-reachable budget link without background req
   const link = page.getByRole("link", { name: estimateTitle });
   await tabTo(page, link);
   await expect(link).toHaveAttribute("href", "/budget");
-  await expect(page.getByText("Sign in if prompted, then enter your trip details for a New Orleans estimate.")).toBeVisible();
+  await expect(page.getByText("Sign in if prompted, then enter your trip details to get an estimate.")).toBeVisible();
   expect(await page.context().cookies()).toEqual([]);
   expect(requests.filter((request) => {
     const url = new URL(request);
@@ -108,6 +110,7 @@ configuredTest("protects the page and API, and sign-in returns to the blank budg
   await completeEmailCodeSignIn(page);
   await expect(page).toHaveURL("/budget");
   await expect(page.getByLabel(originLabel)).toBeEmpty();
+  await expect(page.getByLabel("Destination")).toBeEmpty();
   await expect(page.getByLabel(budgetLabel)).toBeEmpty();
 });
 
@@ -140,7 +143,7 @@ signedInTest("estimates below, at and above budget and retains the trip when edi
     await fillTrip(page, origin, budget);
     await submit(page);
     const table = page.getByRole("table", { name: "Estimated trip costs" });
-    await expect(table.locator("tbody tr")).toHaveCount(6);
+    await expect(table.locator("tbody tr:visible")).toHaveCount(6);
     for (const line of estimate.lines) {
       await expect(table.getByRole("row", { name: new RegExp(line.category) })).toContainText(line.basis);
     }
@@ -149,6 +152,8 @@ signedInTest("estimates below, at and above budget and retains the trip when edi
     await expect(page.getByText(comparison, { exact: true })).toBeVisible();
     if (budget === "3375") {
       await expectStubCalls(origin, 1);
+      await table.getByRole("button", { name: "Breakdown for Lodging" }).click();
+      await expect(table.getByRole("heading", { name: "Illustrative breakdown" })).toBeVisible();
       await checkLayout(page);
     }
     for (const text of [...estimate.assumptions, ...estimate.not_included]) {
@@ -157,6 +162,7 @@ signedInTest("estimates below, at and above budget and retains the trip when edi
     await page.getByRole("button", { name: "Change trip details" }).click();
     await expect(page.getByLabel(originLabel)).toBeFocused();
     await expect(page.getByLabel(originLabel)).toHaveValue(origin);
+    await expect(page.getByLabel("Destination")).toHaveValue(destination);
     await expect(page.getByLabel(budgetLabel)).toHaveValue(budget);
   }
 });
@@ -164,10 +170,13 @@ signedInTest("estimates below, at and above budget and retains the trip when edi
 signedInTest("keeps keyboard, focus and axe behavior usable through validation, submission and result", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto("/budget");
+  const destinationInput = page.getByRole("textbox", { name: "Destination" });
+  await expect(destinationInput).toHaveAccessibleDescription("A city, region or country");
   await checkLayout(page);
   await submit(page);
   await expect(page.locator("form").getByRole("alert")).toBeFocused();
   await expect(page.getByLabel(originLabel)).toHaveAccessibleDescription("Enter a U.S. city or airport using 2 to 80 characters.");
+  await expect(destinationInput).toHaveAccessibleDescription("A city, region or country Enter a destination using 2 to 80 characters.");
   await expect(page.getByLabel("Start date")).toHaveAttribute("aria-invalid", "true");
   await expect(page.getByLabel("End date")).toHaveAttribute("aria-invalid", "true");
   await expect(page.getByLabel(budgetLabel)).toHaveAttribute("aria-invalid", "true");
@@ -175,6 +184,8 @@ signedInTest("keeps keyboard, focus and axe behavior usable through validation, 
 
   await tabTo(page, page.getByLabel(originLabel));
   await page.keyboard.type("SFO");
+  await tabTo(page, destinationInput);
+  await page.keyboard.type(destination);
   for (const [label, day] of [["Start date", 2], ["End date", 5]] as const) {
     const field = page.getByLabel(label);
     await tabTo(page, field);
@@ -189,6 +200,7 @@ signedInTest("keeps keyboard, focus and axe behavior usable through validation, 
   let release = () => {};
   const gate = new Promise<void>((resolve) => { release = resolve; });
   await page.route("**/api/budget", async (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({ destination });
     await gate;
     await route.continue();
   });
@@ -202,6 +214,25 @@ signedInTest("keeps keyboard, focus and axe behavior usable through validation, 
   }
   await expect(page.getByRole("heading", { name: "Your estimate" })).toBeFocused();
   await checkLayout(page);
+  for (const line of estimate.lines) {
+    const disclosure = page.getByRole("button", { name: `Breakdown for ${line.category}` });
+    await tabTo(page, disclosure);
+    await expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByText(line.explanation, { exact: true })).toBeHidden();
+    await page.keyboard.press("Enter");
+    await expect(disclosure).toHaveAttribute("aria-expanded", "true");
+    await expect(disclosure).toBeFocused();
+    await expect(page.getByRole("heading", { name: "Illustrative breakdown" })).toBeVisible();
+    await expect(page.getByText(line.explanation, { exact: true })).toBeVisible();
+    for (const item of line.breakdown) {
+      const cost = (item.amount_cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2, minimumFractionDigits: 0 });
+      await expect(page.getByRole("listitem").filter({ hasText: item.label })).toContainText(cost);
+    }
+    await checkLayout(page);
+    await page.keyboard.press("Space");
+    await expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByText(line.explanation, { exact: true })).toBeHidden();
+  }
 });
 
 signedInTest("renders upstream field and service errors without displaying an estimate", async ({ page }) => {
@@ -257,6 +288,7 @@ signedInTest("reports an expired session in the open form and keeps values in me
   await expect(page.getByText("Your session has ended. Sign in again to get your estimate.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Sign in again" })).toHaveAttribute("href", login);
   await expect(page.getByLabel(originLabel)).toHaveValue("SFO");
+  await expect(page.getByLabel("Destination")).toHaveValue(destination);
   await expect(page.getByLabel("Start date")).toHaveValue(dateIn(2));
   await expect(page.getByLabel("End date")).toHaveValue(dateIn(5));
   await expect(page.getByLabel("Adults")).toHaveValue("3");

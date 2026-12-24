@@ -4,12 +4,14 @@ from typing import Annotated, Literal, Self, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+PlaceText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)]
+
 
 class EstimateInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    origin: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)]
-    destination: Literal["new-orleans"]
+    origin: PlaceText
+    destination: PlaceText
     start_date: date
     end_date: date
     adults: int = Field(strict=True, ge=1, le=8)
@@ -26,14 +28,32 @@ class EstimateInput(BaseModel):
 Category = Literal["Flights", "Lodging", "Food", "Local transport", "Activities", "Other"]
 _CATEGORIES = frozenset(get_args(Category))
 ShortText = Annotated[str, StringConstraints(min_length=1, max_length=200)]
+Explanation = Annotated[str, StringConstraints(min_length=1, max_length=400)]
+BreakdownLabel = Annotated[str, StringConstraints(min_length=1, max_length=80)]
+UsdAmount = Annotated[Decimal, Field(ge=0, le=1_000_000, decimal_places=2)]
+
+
+class ProviderBreakdownItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    label: BreakdownLabel
+    amount_usd: UsdAmount
 
 
 class ProviderLine(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     category: Category
-    amount_usd: Decimal = Field(ge=0, le=1_000_000, decimal_places=2)
+    amount_usd: UsdAmount
     basis: ShortText
+    explanation: Explanation
+    breakdown: list[ProviderBreakdownItem] = Field(min_length=1, max_length=6)
+
+    @model_validator(mode="after")
+    def validate_breakdown(self) -> Self:
+        if sum(item.amount_usd for item in self.breakdown) != self.amount_usd:
+            raise ValueError("breakdown items must add up to the category amount")
+        return self
 
 
 class ProviderEstimate(BaseModel):

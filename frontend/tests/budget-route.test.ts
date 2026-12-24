@@ -10,7 +10,7 @@ start.setUTCDate(start.getUTCDate() + 2);
 const end = new Date(start);
 end.setUTCDate(end.getUTCDate() + 3);
 const trip = {
-  origin: " SFO ", destination: "new-orleans", start_date: start.toISOString().slice(0, 10),
+  origin: " SFO ", destination: " Costa Rica ", start_date: start.toISOString().slice(0, 10),
   end_date: end.toISOString().slice(0, 10), adults: 2, children: 0, budget_usd: 3000,
 };
 
@@ -55,17 +55,21 @@ describe("POST /api/budget", () => {
     expect(fetch).toHaveBeenCalledWith("http://api.example/v1/budget-estimates", expect.objectContaining({
       redirect: "error",
       headers: { Authorization: "Bearer test-session-token", "content-type": "application/json" },
-      body: JSON.stringify({ ...trip, origin: "SFO" }),
+      body: JSON.stringify({ ...trip, origin: "SFO", destination: "Costa Rica" }),
     }));
   });
 
   it("returns field errors without echoing invalid values or forwarding them", async () => {
     const { fetch } = upstream("test-account");
-    const response = await POST(request(JSON.stringify({ ...trip, origin: "x", budget_usd: 100.5 })));
+    const response = await POST(request(JSON.stringify({ ...trip, origin: "x", destination: "x", budget_usd: 100.5 })));
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({
       code: "invalid_input",
-      fields: [{ field: "origin", message: expect.any(String) }, { field: "budget_usd", message: expect.any(String) }],
+      fields: [
+        { field: "origin", message: expect.any(String) },
+        { field: "destination", message: expect.any(String) },
+        { field: "budget_usd", message: expect.any(String) },
+      ],
     });
     expect(fetch).not.toHaveBeenCalled();
   });

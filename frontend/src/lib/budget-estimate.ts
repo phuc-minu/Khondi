@@ -6,13 +6,17 @@ const chicago = new Intl.DateTimeFormat("en-CA", {
 const dayMs = 86_400_000;
 const date = z.iso.date({ error: "Enter a valid date." });
 
+function place(error: string) {
+  return z.string().trim().refine((value) => {
+    const length = [...value].length;
+    return length >= 2 && length <= 80;
+  }, error);
+}
+
 export function estimateRequest(now = new Date()) {
   return z.strictObject({
-    origin: z.string().trim().refine((value) => {
-      const length = [...value].length;
-      return length >= 2 && length <= 80;
-    }, "Enter a U.S. city or airport using 2 to 80 characters."),
-    destination: z.literal("new-orleans"),
+    origin: place("Enter a U.S. city or airport using 2 to 80 characters."),
+    destination: place("Enter a destination using 2 to 80 characters."),
     start_date: date,
     end_date: date,
     adults: wholeNumber(1, 8, "Enter 1 to 8 adults."),
@@ -38,14 +42,23 @@ function wholeNumber(min: number, max: number, error: string) {
 }
 
 const categories = ["Flights", "Lodging", "Food", "Local transport", "Activities", "Other"] as const;
-const shortText = z.string().refine((value) => value.length > 0 && [...value].length <= 200);
+const textUpTo = (max: number) => z.string().refine((value) => value.length > 0 && [...value].length <= max);
+const shortText = textUpTo(200);
 const timestamp = z.iso.datetime({ offset: true });
 const cents = z.number().int().nonnegative();
+const estimateLine = z.strictObject({
+  category: z.enum(categories),
+  amount_cents: cents,
+  basis: shortText,
+  explanation: textUpTo(400),
+  breakdown: z.array(z.strictObject({ label: textUpTo(80), amount_cents: cents })).min(1).max(6),
+}).refine((line) => line.breakdown.reduce((sum, item) => sum + item.amount_cents, 0) === line.amount_cents);
+
 export const budgetEstimate = z.strictObject({
   estimate_id: z.uuid(),
   currency: z.literal("USD"),
   budget_cents: cents,
-  lines: z.array(z.strictObject({ category: z.enum(categories), amount_cents: cents, basis: shortText }))
+  lines: z.array(estimateLine)
     .length(categories.length).refine((lines) => new Set(lines.map((line) => line.category)).size === categories.length),
   total_cents: cents,
   difference_cents: z.number().int(),
