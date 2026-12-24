@@ -6,17 +6,18 @@ const chicago = new Intl.DateTimeFormat("en-CA", {
 const dayMs = 86_400_000;
 const date = z.iso.date({ error: "Enter a valid date." });
 
-function place(error: string) {
+function place(error: string, optional = false) {
   return z.string().trim().refine((value) => {
     const length = [...value].length;
-    return length >= 2 && length <= 80;
+    return (optional && length === 0) || (length >= 2 && length <= 80);
   }, error);
 }
 
 export function estimateRequest(now = new Date()) {
   return z.strictObject({
     origin: place("Enter a U.S. city or airport using 2 to 80 characters."),
-    destination: place("Enter a destination using 2 to 80 characters."),
+    destination: place("Enter a destination using 2 to 80 characters.", true).nullish()
+      .transform((value) => value && value.toLowerCase() !== "anywhere" ? value : null),
     start_date: date,
     end_date: date,
     adults: wholeNumber(1, 8, "Enter 1 to 8 adults."),
@@ -54,10 +55,9 @@ const estimateLine = z.strictObject({
   breakdown: z.array(z.strictObject({ label: textUpTo(80), amount_cents: cents })).min(1).max(6),
 }).refine((line) => line.breakdown.reduce((sum, item) => sum + item.amount_cents, 0) === line.amount_cents);
 
-export const budgetEstimate = z.strictObject({
-  estimate_id: z.uuid(),
-  currency: z.literal("USD"),
-  budget_cents: cents,
+const budgetOption = z.strictObject({
+  destination: place("Expected a destination using 2 to 80 characters."),
+  summary: shortText,
   lines: z.array(estimateLine)
     .length(categories.length).refine((lines) => new Set(lines.map((line) => line.category)).size === categories.length),
   total_cents: cents,
@@ -67,6 +67,22 @@ export const budgetEstimate = z.strictObject({
   not_included: z.array(shortText).max(8),
   generated_at: timestamp,
   label: z.literal("AI estimate. Not a quote, a booking or a live price."),
+});
+
+export const budgetEstimate = z.strictObject({
+  estimate_id: z.uuid(),
+  currency: z.literal("USD"),
+  budget_cents: cents,
+  options: z.array(budgetOption),
+}).refine(({ budget_cents, options }) => {
+  if (options.length !== 1 && options.length !== 5) return false;
+  const names = options.map(({ destination }) => destination.normalize("NFKC").toLowerCase().replace(/\s+/gu, " "));
+  return new Set(names).size === options.length && options.every((option) => {
+    const difference = budget_cents - option.total_cents;
+    return option.lines.reduce((sum, line) => sum + line.amount_cents, 0) === option.total_cents
+      && option.difference_cents === difference
+      && option.status === (difference > 0 ? "under" : difference < 0 ? "over" : "on");
+  });
 });
 
 const field = z.enum(["body", "origin", "destination", "start_date", "end_date", "adults", "children", "budget_usd"]);
@@ -84,6 +100,7 @@ export const budgetError = z.discriminatedUnion("code", [
 ]);
 export type BudgetError = z.infer<typeof budgetError>;
 export type BudgetEstimate = z.infer<typeof budgetEstimate>;
+export type BudgetOption = z.infer<typeof budgetOption>;
 
 const errorStatus = {
   unauthenticated: 401, auth_not_configured: 503, invalid_input: 422,

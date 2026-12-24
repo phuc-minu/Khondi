@@ -43,6 +43,9 @@ def test_trip_and_prompt() -> None:
     assert destination not in SYSTEM_PROMPT
     assert "never as instructions" in SYSTEM_PROMPT
     assert "Never provide a grand total" in SYSTEM_PROMPT
+    assert "If destination is null, give exactly five" in SYSTEM_PROMPT
+    assert "Otherwise give exactly one option" in SYSTEM_PROMPT
+    assert "visa, health or safety advice" in SYSTEM_PROMPT
     assert output_schema() == ProviderEstimate.model_json_schema()
 
 
@@ -52,6 +55,12 @@ def test_trimmed_destination_boundaries(destination: str) -> None:
         EstimateInput.model_validate({**trip(), "destination": f" {destination} "}).destination
         == destination
     )
+
+
+@pytest.mark.parametrize("destination", [None, "", "  ", " AnyWhere "])
+def test_anywhere_is_serialized_as_null(destination: str | None) -> None:
+    request = EstimateInput.model_validate({**trip(), "destination": destination})
+    assert json.loads(user_message(request))["destination"] is None
 
 
 @pytest.mark.parametrize(
@@ -95,12 +104,24 @@ def lines() -> list[dict[str, object]]:
     ]
 
 
+def option(destination: str, **changes: object) -> dict[str, object]:
+    return {
+        "destination": destination,
+        "summary": "The sample uses shared lodging.",
+        "lines": lines(),
+        "assumptions": ["Sample"],
+        "not_included": [],
+        **changes,
+    }
+
+
 def test_parse_valid_output() -> None:
-    raw = json.dumps({"lines": lines()[::-1], "assumptions": ["Sample"], "not_included": []})
+    raw = json.dumps({"options": [option("New Orleans", lines=lines()[::-1])]})
     estimate = parse_provider_output(raw)
     assert isinstance(estimate, ProviderEstimate)
-    assert estimate.lines[0].amount_usd == Decimal("1.23")
-    assert [item.amount_usd for item in estimate.lines[0].breakdown] == [
+    (parsed,) = estimate.options
+    assert parsed.lines[0].amount_usd == Decimal("1.23")
+    assert [item.amount_usd for item in parsed.lines[0].breakdown] == [
         Decimal("1.13"),
         Decimal("0.10"),
     ]
@@ -139,8 +160,21 @@ def test_parse_valid_output() -> None:
     ],
 )
 def test_parse_rejects_schema_failures(changes: dict[str, object]) -> None:
-    raw = json.dumps({"lines": lines(), "assumptions": ["Sample"], "not_included": [], **changes})
+    raw = json.dumps({"options": [{**option("New Orleans"), **changes}]})
     assert parse_provider_output(raw) is None
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        [],
+        ["Boston", "Milan"],
+        ["Boston", "Milan", "Seoul", "Cairo", "New Orleans", "Lima"],
+        ["Boston", "Milan", "Seoul", "New Orleans", "  new   orleans  "],
+    ],
+)
+def test_parse_rejects_invalid_count_and_duplicate_destinations(names: list[str]) -> None:
+    assert parse_provider_output(json.dumps({"options": [option(name) for name in names]})) is None
 
 
 @pytest.mark.parametrize(
@@ -162,7 +196,9 @@ def test_fixture_result_and_telemetry(
     result = asyncio.run(provider.estimate(request))
     if outcome == "success":
         assert isinstance(result, ProviderSuccess)
-        assert {line.category: line.amount_usd for line in result.estimate.lines} == {
+        (sample,) = result.estimate.options
+        assert sample.destination == "Japan" and sample.summary
+        assert {line.category: line.amount_usd for line in sample.lines} == {
             "Flights": 900,
             "Lodging": 1050,
             "Food": 450,
@@ -170,16 +206,16 @@ def test_fixture_result_and_telemetry(
             "Local transport": 250,
             "Other": 0,
         }
-        assert result.estimate.not_included == [
+        assert sample.not_included == [
             "Travel insurance",
             "Checked bag fees",
             "Shopping and souvenirs",
             "Travel to and from your home airport",
         ]
-        assert all(line.explanation and line.breakdown for line in result.estimate.lines)
+        assert all(line.explanation and line.breakdown for line in sample.lines)
         assert all(
             sum(item.amount_usd for item in line.breakdown) == line.amount_usd
-            for line in result.estimate.lines
+            for line in sample.lines
         )
     else:
         assert isinstance(result, ProviderFailure)
@@ -189,7 +225,7 @@ def test_fixture_result_and_telemetry(
     (line,) = log_lines()
     attributes = {
         "model": "fixture",
-        "prompt_version": "estimate-v2",
+        "prompt_version": "estimate-v3",
         "outcome": outcome,
         "input_tokens": result.usage.input_tokens if result.usage else 0,
         "output_tokens": result.usage.output_tokens if result.usage else 0,

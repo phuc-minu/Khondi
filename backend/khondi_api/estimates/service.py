@@ -14,8 +14,11 @@ from khondi_api.estimates.schemas import (
     Category,
     EstimateInput,
     Explanation,
+    PlaceText,
     ProviderFailure,
+    ProviderOption,
     ShortText,
+    destination_key,
 )
 from khondi_api.settings import Settings
 
@@ -33,10 +36,9 @@ class EstimateLine(BaseModel):
     breakdown: list[BreakdownItem] = Field(min_length=1, max_length=6)
 
 
-class BudgetEstimate(BaseModel):
-    estimate_id: UUID
-    currency: Literal["USD"] = "USD"
-    budget_cents: int
+class BudgetOption(BaseModel):
+    destination: PlaceText
+    summary: ShortText
     lines: list[EstimateLine]
     total_cents: int
     difference_cents: int
@@ -45,6 +47,42 @@ class BudgetEstimate(BaseModel):
     not_included: list[ShortText]
     generated_at: datetime
     label: str = "AI estimate. Not a quote, a booking or a live price."
+
+
+class BudgetEstimate(BaseModel):
+    estimate_id: UUID
+    currency: Literal["USD"] = "USD"
+    budget_cents: int
+    options: list[BudgetOption]
+
+
+def _budget_option(option: ProviderOption, budget: int, generated_at: datetime) -> BudgetOption:
+    lines = [
+        EstimateLine(
+            category=line.category,
+            basis=line.basis,
+            amount_cents=int(line.amount_usd * 100),
+            explanation=line.explanation,
+            breakdown=[
+                BreakdownItem(label=item.label, amount_cents=int(item.amount_usd * 100))
+                for item in line.breakdown
+            ],
+        )
+        for line in option.lines
+    ]
+    total = sum(line.amount_cents for line in lines)
+    difference = budget - total
+    return BudgetOption(
+        destination=option.destination,
+        summary=option.summary,
+        lines=lines,
+        total_cents=total,
+        difference_cents=difference,
+        status="under" if difference > 0 else "over" if difference < 0 else "on",
+        assumptions=option.assumptions,
+        not_included=option.not_included,
+        generated_at=generated_at,
+    )
 
 
 def price(settings: Settings, input_tokens: int, output_tokens: int) -> Decimal:
@@ -96,37 +134,26 @@ async def generate(
                 "The estimate provider is unavailable.",
                 reason=result.kind,
             )
-        estimate = result.estimate
-        lines = [
-            EstimateLine(
-                category=line.category,
-                basis=line.basis,
-                amount_cents=int(line.amount_usd * 100),
-                explanation=line.explanation,
-                breakdown=[
-                    BreakdownItem(label=item.label, amount_cents=int(item.amount_usd * 100))
-                    for item in line.breakdown
-                ],
-            )
-            for line in estimate.lines
-        ]
+        options = result.estimate.options
+        if len(options) != (5 if trip.destination is None else 1):
+            continue
+        if trip.destination is not None and destination_key(
+            options[0].destination
+        ) != destination_key(trip.destination):
+            continue
+        generated_at = datetime.now(UTC)
+        summaries = [_budget_option(option, budget, generated_at) for option in options]
         if any(
             line.amount_cents > 10 * budget
             or sum(item.amount_cents for item in line.breakdown) != line.amount_cents
-            for line in lines
+            for option in summaries
+            for line in option.lines
         ):
             continue
-        total = sum(line.amount_cents for line in lines)
-        difference = budget - total
+        summaries.sort(key=lambda option: (abs(option.difference_cents), option.total_cents))
         return BudgetEstimate(
             estimate_id=attempt.id,
             budget_cents=budget,
-            lines=lines,
-            total_cents=total,
-            difference_cents=difference,
-            status="under" if difference > 0 else "over" if difference < 0 else "on",
-            assumptions=estimate.assumptions,
-            not_included=estimate.not_included,
-            generated_at=datetime.now(UTC),
+            options=summaries,
         )
     raise EstimateError(502, "estimate_incomplete", "An estimate could not be completed.")

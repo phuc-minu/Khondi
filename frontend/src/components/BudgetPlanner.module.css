@@ -6,6 +6,11 @@
 
 .page h1 { margin: 0 0 var(--space-4); font-weight: 400; }
 .hint { margin: 0 0 var(--space-1); color: var(--color-text-muted); }
+.page h2, .page h3, .page p, .page li, .costs td { overflow-wrap: anywhere; }
+.options { display: grid; gap: var(--space-3); padding: 0; list-style: none; }
+.options > li { border: 1px solid var(--color-border); padding: var(--space-3); }
+.options h3, .options p { margin: 0 0 var(--space-1); }
+.options button { font: inherit; }
 .costs { width: 100%; table-layout: fixed; border-collapse: collapse; }
 .costs caption { text-align: start; margin-bottom: var(--space-2); }
 .costs th, .costs td {

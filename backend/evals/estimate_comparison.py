@@ -124,7 +124,7 @@ def _plausible(suite: ComparisonSuite, case: ComparisonCase, result: ProviderSuc
     nights = (case.trip.end_date - case.trip.start_date).days
     scales = {"Lodging": ((party + 1) // 2) * nights}
     plausible = 0
-    for line in result.estimate.lines:
+    for line in result.estimate.options[0].lines:
         if line.category == "Flights":
             low, high = suite.flights[case.distance]
             scale = party
@@ -167,11 +167,11 @@ async def compare(
                 spent += accounted
 
             final = results[-1]
-            if isinstance(final, ProviderSuccess):
+            if isinstance(final, ProviderSuccess) and len(final.estimate.options) == 1:
                 candidate.valid += 1
-                candidate.lines += len(final.estimate.lines)
+                candidate.lines += len(final.estimate.options[0].lines)
                 candidate.plausible += _plausible(suite, case, final)
-            elif final.refused:
+            elif isinstance(final, ProviderFailure) and final.refused:
                 candidate.refusals += 1
                 candidate.legitimate_refusals += case.legitimate
     return candidates, False

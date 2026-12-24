@@ -5,8 +5,11 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { z } from "zod";
 import { estimateStubUrl } from "../tests/browser-urls";
 import { completeEmailCodeSignIn, configuredTest, signedInTest } from "./clerk-fixtures";
-import estimate from "./fixtures/budget-estimate.json";
+import estimateFixture from "./fixtures/budget-estimate.json";
+import estimates from "./fixtures/budget-options.json";
+import { formatUsdCents } from "../src/lib/money";
 
+const [estimate] = estimateFixture.options;
 const login = "/login?redirect_url=%2Fbudget";
 const estimateTitle = "Get an AI trip estimate";
 const originLabel = "Leaving from (U.S. city or airport)";
@@ -47,9 +50,9 @@ async function expectLoginRedirect(page: Page, headers: Record<string, string>) 
   expect(new URL(response.headers.get("location") ?? "", response.url).href).toBe(new URL(login, page.url()).href);
 }
 
-async function fillTrip(page: Page, origin = "SFO", budget = "3000") {
+async function fillTrip(page: Page, origin = "SFO", budget = "3000", place = destination) {
   await page.getByLabel(originLabel).fill(origin);
-  await page.getByLabel("Destination").fill(destination);
+  await page.getByLabel("Destination").fill(place);
   await page.getByLabel("Start date").fill(dateIn(2));
   await page.getByLabel("End date").fill(dateIn(5));
   await page.getByLabel(budgetLabel).fill(budget);
@@ -142,6 +145,8 @@ signedInTest("estimates below, at and above budget and retains the trip when edi
     const origin = budget === "3375" ? `Chicago ${randomUUID()}` : "SFO";
     await fillTrip(page, origin, budget);
     await submit(page);
+    await expect(page.getByRole("heading", { name: destination, exact: true })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Destination estimates" })).toHaveCount(0);
     const table = page.getByRole("table", { name: "Estimated trip costs" });
     await expect(table.locator("tbody tr:visible")).toHaveCount(6);
     for (const line of estimate.lines) {
@@ -167,20 +172,69 @@ signedInTest("estimates below, at and above budget and retains the trip when edi
   }
 });
 
+signedInTest("opens five destination ideas and returns to the same trip without another request", async ({ page }) => {
+  await page.goto("/budget");
+  for (const [width, place] of [[320, ""], [390, "Anywhere"]] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    const origin = `Options ${randomUUID()}`;
+    await fillTrip(page, origin, "3000", place);
+    await submit(page);
+    const heading = page.getByRole("heading", { name: "Your destination options" });
+    await expect(heading).toBeFocused();
+    const cards = page.getByRole("list", { name: "Destination estimates" }).getByRole("listitem");
+    await expect(cards).toHaveCount(5);
+    for (const [index, option] of estimates.options.entries()) {
+      const card = cards.nth(index);
+      await expect(card.getByRole("button", { name: option.destination })).toBeVisible();
+      await expect(card).toContainText(option.summary);
+      await expect(card).toContainText(formatUsdCents(option.total_cents));
+      await expect(card).toContainText(option.label);
+    }
+    await expect(cards.first()).toContainText("On budget");
+    await expect(cards.nth(1)).toContainText("Over budget by $50");
+    await expect(cards.nth(2)).toContainText("Under budget by $100");
+    await checkLayout(page);
+
+    const selected = estimates.options[1];
+    const choice = cards.nth(1).getByRole("button", { name: selected.destination });
+    await tabTo(page, choice);
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { name: selected.destination, exact: true })).toBeFocused();
+    const table = page.getByRole("table", { name: "Estimated trip costs" });
+    await expect(table.getByRole("row", { name: /Estimated trip total/ })).toContainText(formatUsdCents(selected.total_cents));
+    await expect(page.getByText("Check official sources for visa, health and safety information.")).toBeVisible();
+    const back = page.getByRole("button", { name: "Back to destination options" });
+    await checkLayout(page);
+    await tabTo(page, back);
+    await page.keyboard.press("Enter");
+    await expect(choice).toBeFocused();
+    await expect(cards).toHaveCount(5);
+    await expectStubCalls(origin, 1);
+    await page.getByRole("button", { name: "Change trip details" }).click();
+    await expect(page.getByLabel(originLabel)).toBeFocused();
+    await expect(page.getByLabel(originLabel)).toHaveValue(origin);
+    await expect(page.getByLabel("Destination")).toHaveValue(place);
+    await expect(page.getByLabel(budgetLabel)).toHaveValue("3000");
+    await expect(page.getByLabel("Start date")).toHaveValue(dateIn(2));
+  }
+});
+
 signedInTest("keeps keyboard, focus and axe behavior usable through validation, submission and result", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto("/budget");
   const destinationInput = page.getByRole("textbox", { name: "Destination" });
-  await expect(destinationInput).toHaveAccessibleDescription("A city, region or country");
+  await expect(destinationInput).toHaveAccessibleDescription("Leave blank for five ideas");
   await checkLayout(page);
+  await destinationInput.fill("x");
   await submit(page);
   await expect(page.locator("form").getByRole("alert")).toBeFocused();
   await expect(page.getByLabel(originLabel)).toHaveAccessibleDescription("Enter a U.S. city or airport using 2 to 80 characters.");
-  await expect(destinationInput).toHaveAccessibleDescription("A city, region or country Enter a destination using 2 to 80 characters.");
+  await expect(destinationInput).toHaveAccessibleDescription("Leave blank for five ideas Enter a destination using 2 to 80 characters.");
   await expect(page.getByLabel("Start date")).toHaveAttribute("aria-invalid", "true");
   await expect(page.getByLabel("End date")).toHaveAttribute("aria-invalid", "true");
   await expect(page.getByLabel(budgetLabel)).toHaveAttribute("aria-invalid", "true");
   await checkLayout(page);
+  await destinationInput.clear();
 
   await tabTo(page, page.getByLabel(originLabel));
   await page.keyboard.type("SFO");

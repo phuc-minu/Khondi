@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from typing import Annotated, Literal
 
+import pytest
 from httpx import Response
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter
 
@@ -119,7 +120,16 @@ def test_budget_error_fixtures_match_the_api_contract() -> None:
     }
 
 
-def test_success_fixture_matches_the_fixture_provider() -> None:
+@pytest.mark.parametrize(
+    ("filename", "destination"),
+    [
+        ("budget-estimate.json", "New Orleans"),
+        ("budget-options.json", None),
+    ],
+)
+def test_success_fixture_matches_the_fixture_provider(
+    filename: str, destination: str | None
+) -> None:
     settings = Settings.model_validate(
         {
             "ENVIRONMENT": "ci",
@@ -127,12 +137,12 @@ def test_success_fixture_matches_the_fixture_provider() -> None:
             "REDIS_URL": "redis://localhost",
         }
     )
-    raw = (FIXTURES / "budget-estimate.json").read_bytes()
+    raw = (FIXTURES / filename).read_bytes()
     recorded = BudgetEstimate.model_validate_json(raw)
     trip = EstimateInput.model_validate(
         {
             "origin": "SFO",
-            "destination": "Lisbon",
+            "destination": destination,
             "start_date": "2026-12-03",
             "end_date": "2026-12-06",
             "adults": 2,
@@ -141,7 +151,7 @@ def test_success_fixture_matches_the_fixture_provider() -> None:
         }
     )
     live = asyncio.run(generate(FixtureEstimateProvider(), trip, settings, Attempt()))
-    actual = live.model_copy(
-        update={"estimate_id": recorded.estimate_id, "generated_at": recorded.generated_at}
-    )
-    assert actual.model_dump(mode="json") == json.loads(raw)
+    live.estimate_id = recorded.estimate_id
+    for actual, expected in zip(live.options, recorded.options, strict=True):
+        actual.generated_at = expected.generated_at
+    assert live.model_dump(mode="json") == json.loads(raw)

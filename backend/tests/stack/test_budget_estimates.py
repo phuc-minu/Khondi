@@ -25,8 +25,9 @@ class EstimateLog(BaseModel):
     outcome: str | None = None
 
 
+@pytest.mark.parametrize("destination", ["Lisbon", ""])
 def test_authenticated_fixture_accounts_for_spend_and_rejects_denied_requests(
-    stack: StackSettings, compose: Compose, database: Database
+    stack: StackSettings, compose: Compose, database: Database, destination: str
 ) -> None:
     assert compose.text("exec", "-T", "api", "printenv", "ESTIMATE_PROVIDER") == "fixture"
     signing_key = Path(os.environ["STACK_CLERK_SIGNING_KEY_FILE"]).read_bytes()
@@ -36,7 +37,7 @@ def test_authenticated_fixture_accounts_for_spend_and_rejects_denied_requests(
     dates = (start.isoformat(), (start + timedelta(days=3)).isoformat())
     trip = {
         "origin": origin,
-        "destination": "Lisbon",
+        "destination": destination,
         "start_date": dates[0],
         "end_date": dates[1],
         "adults": 2,
@@ -80,7 +81,12 @@ def test_authenticated_fixture_accounts_for_spend_and_rejects_denied_requests(
             trace_outcomes[trace_id] = outcome
             if status == 200:
                 estimate = BudgetEstimate.model_validate_json(response.content)
-                assert estimate.total_cents == 300_000 and estimate.status == "on"
+                first = estimate.options[0]
+                assert first.total_cents == 300_000 and first.status == "on"
+                if destination:
+                    assert [option.destination for option in estimate.options] == [destination]
+                else:
+                    assert len({option.destination for option in estimate.options}) == 5
                 provider_trace = trace_id
             else:
                 assert_budget_error_contract(response)
