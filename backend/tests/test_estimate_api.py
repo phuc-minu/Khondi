@@ -345,7 +345,8 @@ def test_fixture_totals_and_telemetry(
     assert latest["cost_microdollars"] == 0
     assert "latency_ms" in latest and latest["trace_id"]
     serialized = json.dumps(latest)
-    for private in (SUBJECT, ORIGIN, header["Authorization"], str(trip(start_in=DISTANT)["start_date"])):
+    start_date = str(trip(start_in=DISTANT)["start_date"])
+    for private in (SUBJECT, ORIGIN, header["Authorization"], start_date):
         assert private not in serialized
     assert not ({"body", "response", "budget", "adults", "children"} & latest.keys())
 
