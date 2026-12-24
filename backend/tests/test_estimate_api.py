@@ -353,7 +353,7 @@ def test_fixture_totals_and_telemetry(
     assert latest["estimate_id"] == body["estimate_id"]
     assert latest["outcome"] == "ok"
     assert latest["model"] == "fixture"
-    assert latest["prompt_version"] == "estimate-v3"
+    assert latest["prompt_version"] == "estimate-v4"
     assert latest["input_tokens"] == 250
     assert latest["output_tokens"] == 350
     assert latest["cost_microdollars"] == 0
