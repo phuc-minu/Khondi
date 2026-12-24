@@ -67,7 +67,7 @@ signedInTest("loads one detail per new choice and preserves the list, keyboard f
   await search(page);
   const list = page.getByRole("list", { name: "Destination estimates" });
   await expect(heading(page, "Your destination options")).toBeFocused();
-  await expect(list.getByRole("button")).toHaveCount(5);
+  await expect(list.getByRole("listitem")).toHaveCount(5);
   await expect(page.getByRole("note")).toContainText("Check official sources for visa, health and safety information.");
   await expect(page.getByRole("note")).toContainText(fixture.options[0].label);
   expect(calls).toEqual([listPath]);
@@ -78,7 +78,7 @@ signedInTest("loads one detail per new choice and preserves the list, keyboard f
   await expect(choice(page, first)).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByText(`Loading breakdown for ${first}…`)).toBeVisible();
-  await expect(list.getByRole("button")).toHaveCount(5);
+  await expect(list.getByRole("listitem")).toHaveCount(5);
   await page.keyboard.press("Enter");
   expect(calls).toEqual([listPath, detailPath]);
   release.resolve();
@@ -152,6 +152,7 @@ signedInTest("clears the report when the session ends in another tab @anywhere",
   await other.goto("/home");
   await choice(other, "Sign out").click();
   await expect(other).toHaveURL("/login");
+  await page.bringToFront();
   await expect(choice(page, "Get my estimate")).toBeVisible();
   await expect(page.getByRole("table")).toHaveCount(0);
   await expect(page.getByRole("list", { name: "Destination estimates" })).toHaveCount(0);
@@ -167,7 +168,7 @@ signedInTest("shows expiry and exhaustion inline with a new-search action @anywh
     await page.route(detailPath, (route) => route.fulfill({ status, json: { code, message: text } }), { times: 1 });
     await search(page);
     await choice(page, first).click();
-    await expect(page.getByRole("alert")).toContainText(text);
+    await expect(page.getByRole("main").getByRole("alert")).toContainText(text);
     await expect(page.getByRole("list", { name: "Destination estimates" }).getByRole("listitem")).toHaveCount(5);
     await layout(page);
     if (status === 410) await capture(page, "error");
@@ -189,7 +190,7 @@ signedInTest("a failed breakdown can be retried and leaves the other destination
   ] as const) {
     await page.route(detailPath, (route) => route.fulfill({ status, json: { code, reason, message: text } }), { times: 1 });
     await (await choice(page, "Try again").count() ? choice(page, "Try again") : choice(page, first)).click();
-    await expect(page.getByRole("alert")).toContainText(text);
+    await expect(page.getByRole("main").getByRole("alert")).toContainText(text);
     if (reason === "paused") {
       await expect(choice(page, "Try again")).toHaveCount(0);
       await choice(page, "Change trip details").click();
