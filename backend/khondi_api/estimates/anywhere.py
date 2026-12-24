@@ -46,12 +46,11 @@ class CategoryAmounts(BaseModel):
         return sum(values)
 
 
-class AnywhereOption(BaseModel):
+class AnywherePrice(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     destination: PlaceText
     amounts: CategoryAmounts
-    reason: Reason
 
     def check_detail(self, detail: ProviderOption) -> None:
         # ProviderOption already validates the category set and item sums.
@@ -59,6 +58,10 @@ class AnywhereOption(BaseModel):
             raise ValueError("detail destination changed")
         if CategoryAmounts.from_detail(detail) != self.amounts:
             raise ValueError("detail amounts changed")
+
+
+class AnywhereOption(AnywherePrice):
+    reason: Reason
 
 
 class DetailSelection(BaseModel):
