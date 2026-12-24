@@ -13,8 +13,8 @@ from khondi_api.estimates.attempt import EstimateError
 @asynccontextmanager
 async def in_flight(engine: AsyncEngine, subject: str) -> AsyncIterator[None]:
     acquire = text("""
-        INSERT INTO estimate_inflight VALUES (:subject, now())
-        ON CONFLICT (subject) DO UPDATE SET started_at = EXCLUDED.started_at
+        INSERT INTO estimate_inflight (subject, slot, started_at) VALUES (:subject, 0, now())
+        ON CONFLICT (subject, slot) DO UPDATE SET started_at = EXCLUDED.started_at
         WHERE estimate_inflight.started_at < now() - interval '60 seconds'
         RETURNING started_at
     """)
@@ -29,7 +29,8 @@ async def in_flight(engine: AsyncEngine, subject: str) -> AsyncIterator[None]:
     finally:
         # An expired request must not delete a newer request's lease.
         release = text(
-            "DELETE FROM estimate_inflight WHERE subject = :subject AND started_at = :lease"
+            "DELETE FROM estimate_inflight "
+            "WHERE subject = :subject AND slot = 0 AND started_at = :lease"
         )
         with CancelScope(shield=True):
             async with engine.begin() as conn:
@@ -64,10 +65,7 @@ async def lock_month(conn: AsyncConnection, month: date) -> None:
     )
 
 
-async def reserve(
-    engine: AsyncEngine, month: date, identifier: UUID, maximum: int, cap: int
-) -> None:
-    params = {"month": month, "id": identifier, "maximum": maximum, "cap": cap}
+async def prepare_month(conn: AsyncConnection, month: date) -> None:
     ensure_month = text("INSERT INTO estimate_spend (month) VALUES (:month) ON CONFLICT DO NOTHING")
     charge_expired = text("""
         WITH expired AS (
@@ -82,21 +80,39 @@ async def reserve(
             COALESCE((SELECT sum(amount_microdollars) FROM expired), 0)
         WHERE month = :month
     """)
+    await conn.execute(ensure_month, {"month": month})
+    await lock_month(conn, month)
+    await conn.execute(charge_expired, {"month": month})
+
+
+async def admit_reservation(
+    conn: AsyncConnection, month: date, identifier: UUID, maximum: int, cap: int
+) -> bool:
+    params = {"month": month, "id": identifier, "maximum": maximum, "cap": cap}
     admit = text("""
         UPDATE estimate_spend SET reserved_microdollars = reserved_microdollars + :maximum
         WHERE month = :month AND spent_microdollars + reserved_microdollars + :maximum <= :cap
         RETURNING month
     """)
     remember = text("INSERT INTO estimate_reservation VALUES (:id, :month, :maximum, now())")
+    if await conn.scalar(admit, params) is None:
+        return False
+    await conn.execute(remember, params)
+    return True
+
+
+def paused() -> EstimateError:
+    return EstimateError(503, "provider_unavailable", "Estimates are paused.", reason="paused")
+
+
+async def reserve(
+    engine: AsyncEngine, month: date, identifier: UUID, maximum: int, cap: int
+) -> None:
     async with engine.begin() as conn:
-        await conn.execute(ensure_month, params)
-        await lock_month(conn, month)
-        await conn.execute(charge_expired, params)
-        admitted = await conn.scalar(admit, params)
-        if admitted is not None:
-            await conn.execute(remember, params)
-    if admitted is None:
-        raise EstimateError(503, "provider_unavailable", "Estimates are paused.", reason="paused")
+        await prepare_month(conn, month)
+        admitted = await admit_reservation(conn, month, identifier, maximum, cap)
+    if not admitted:
+        raise paused()
 
 
 async def settle(engine: AsyncEngine, month: date, identifier: UUID, cost: int) -> None:

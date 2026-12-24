@@ -1,5 +1,6 @@
 from decimal import Decimal
 from functools import lru_cache
+from hmac import compare_digest
 from typing import Annotated, Literal, Self
 
 from pydantic import (
@@ -38,6 +39,7 @@ class Settings(BaseSettings):
         list[AnyHttpUrl], NoDecode, BeforeValidator(split_parties)
     ] = Field(default_factory=list)
     ACCOUNT_LOG_HASH_KEY: OptionalSecret = None
+    REPORT_SIGNING_KEY: OptionalSecret = None
     ESTIMATE_PROVIDER: Literal["fixture", "anthropic", "openai"] = "fixture"
     ESTIMATE_MODEL: Annotated[str | None, BeforeValidator(lambda value: value or None)] = None
     ESTIMATE_EFFORT: Literal["low", "medium", "high"] = "low"
@@ -51,6 +53,18 @@ class Settings(BaseSettings):
     )
     ESTIMATE_MAX_INPUT_TOKENS: int = Field(default=5500, gt=0)
     ESTIMATE_MAX_OUTPUT_TOKENS: int = Field(default=8000, gt=0)
+
+    @model_validator(mode="after")
+    def validate_report_signing_key(self) -> Self:
+        if self.REPORT_SIGNING_KEY is None:
+            return self
+        key = self.REPORT_SIGNING_KEY.get_secret_value().encode()
+        account_key = self.ACCOUNT_LOG_HASH_KEY
+        if len(key) < 32 or (
+            account_key is not None and compare_digest(key, account_key.get_secret_value().encode())
+        ):
+            raise ValueError("REPORT_SIGNING_KEY needs at least 32 bytes and must be dedicated")
+        return self
 
     @model_validator(mode="after")
     def validate_paid_provider(self) -> Self:
