@@ -1,0 +1,132 @@
+"""Compact Anywhere prices and the checks binding later details to them."""
+
+from typing import Annotated, Literal, Self
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+from khondi_api.estimates.schemas import (
+    PlaceText,
+    ProviderEstimate,
+    ProviderOption,
+    destination_key,
+)
+
+Cents = Annotated[int, Field(strict=True, ge=0, le=100_000_000)]
+Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
+class CategoryAmounts(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, serialize_by_alias=True)
+
+    flights: Cents = Field(alias="Flights")
+    lodging: Cents = Field(alias="Lodging")
+    food: Cents = Field(alias="Food")
+    local_transport: Cents = Field(alias="Local transport")
+    activities: Cents = Field(alias="Activities")
+    other: Cents = Field(alias="Other")
+
+    @classmethod
+    def from_detail(cls, detail: ProviderOption) -> Self:
+        return cls.model_validate(
+            {line.category: int(line.amount_usd * 100) for line in detail.lines}
+        )
+
+    def total(self, budget_cents: int) -> int:
+        values = (
+            self.flights,
+            self.lodging,
+            self.food,
+            self.local_transport,
+            self.activities,
+            self.other,
+        )
+        if max(values) > 10 * budget_cents:
+            raise ValueError("category exceeds estimate limit")
+        return sum(values)
+
+
+class AnywhereOption(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    destination: PlaceText
+    amounts: CategoryAmounts
+    reason: Reason
+
+    def check_detail(self, detail: ProviderOption) -> None:
+        # ProviderOption already validates the category set and item sums.
+        if destination_key(detail.destination) != destination_key(self.destination):
+            raise ValueError("detail destination changed")
+        if CategoryAmounts.from_detail(detail) != self.amounts:
+            raise ValueError("detail amounts changed")
+
+
+class DetailSelection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    report_id: UUID
+    option_index: int = Field(strict=True, ge=0, lt=5)
+
+
+class AnywhereCard(BaseModel):
+    option_index: int = Field(strict=True, ge=0, lt=5)
+    destination: PlaceText
+    reason: Reason
+    total_cents: int
+    difference_cents: int
+    status: Literal["under", "on", "over"]
+    label: str = "AI estimate. Not a quote, a booking or a live price."
+
+
+class AnywhereReport(BaseModel):
+    version: Literal["anywhere-v1"] = "anywhere-v1"
+    report_id: UUID
+    currency: Literal["USD"] = "USD"
+    budget_cents: int
+    options: list[AnywhereCard] = Field(min_length=5, max_length=5)
+
+
+class AnywhereList(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    currency: Literal["USD"]
+    options: list[AnywhereOption] = Field(min_length=5, max_length=5)
+
+    @model_validator(mode="after")
+    def distinct_destinations(self) -> Self:
+        if len({destination_key(option.destination) for option in self.options}) != 5:
+            raise ValueError("five distinct destinations required")
+        return self
+
+    @classmethod
+    def from_estimate(cls, estimate: ProviderEstimate) -> Self:
+        """Adapt the existing five-option fixture for contract replay."""
+        return cls(
+            currency="USD",
+            options=[
+                AnywhereOption(
+                    destination=item.destination,
+                    amounts=CategoryAmounts.from_detail(item),
+                    reason=item.summary,
+                )
+                for item in estimate.options
+            ],
+        )
+
+    def report(self, report_id: UUID, budget_cents: int) -> AnywhereReport:
+        cards = []
+        for index, option in enumerate(self.options):
+            total = option.amounts.total(budget_cents)
+            difference = budget_cents - total
+            cards.append(
+                AnywhereCard(
+                    option_index=index,
+                    destination=option.destination,
+                    reason=option.reason,
+                    total_cents=total,
+                    difference_cents=difference,
+                    status="under" if difference > 0 else "over" if difference < 0 else "on",
+                )
+            )
+        cards.sort(key=lambda card: (abs(card.difference_cents), card.total_cents))
+        return AnywhereReport(report_id=report_id, budget_cents=budget_cents, options=cards)
