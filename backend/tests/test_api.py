@@ -52,6 +52,39 @@ def test_dependency_check_does_not_swallow_unexpected_errors() -> None:
         asyncio.run(dependency_check("postgres", fails))
 
 
+@pytest.mark.parametrize("url", [None, ""])
+@pytest.mark.parametrize("available", [True, False])
+def test_api_without_redis(
+    monkeypatch: pytest.MonkeyPatch, url: str | None, available: bool
+) -> None:
+    async def postgres() -> None:
+        if not available:
+            raise OSError("connection refused")
+
+    async def unexpected_redis() -> None:
+        pytest.fail("Redis must not be probed when disabled")
+
+    if url is None:
+        monkeypatch.delenv("REDIS_URL", raising=False)
+    else:
+        monkeypatch.setenv("REDIS_URL", url)
+    settings = Settings(
+        ENVIRONMENT="dev",
+        DATABASE_URL=SecretStr("postgresql://localhost/test"),
+        DIAGNOSTICS_ENABLED=False,
+    )
+    monkeypatch.setattr(main, "get_settings", lambda: settings)
+    monkeypatch.setattr(main, "check_postgres", postgres)
+    monkeypatch.setattr(main, "check_redis", unexpected_redis)
+    with TestClient(app) as client:
+        response = client.get("/readyz")
+        assert response.status_code == (200 if available else 503)
+        if available:
+            assert response.json() == {"status": "ready"}
+        else:
+            assert response.json() == {"status": "not_ready", "failed": ["postgres"]}
+
+
 def test_readyz_reports_failed_dependency(monkeypatch: pytest.MonkeyPatch) -> None:
     async def postgres() -> None:
         return None

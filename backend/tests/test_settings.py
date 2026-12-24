@@ -60,7 +60,24 @@ def test_settings_missing_variable_names_it(monkeypatch: pytest.MonkeyPatch) -> 
         Settings()  # type: ignore[call-arg]  # fields are intentionally omitted for validation
     assert "ENVIRONMENT" in str(error.value)
     assert "DATABASE_URL" in str(error.value)
-    assert "REDIS_URL" in str(error.value)
+    assert "REDIS_URL" not in str(error.value)
+
+
+@pytest.mark.parametrize("url", [None, ""])
+def test_redis_required_only_for_diagnostics(
+    monkeypatch: pytest.MonkeyPatch, url: str | None
+) -> None:
+    for name, value in valid_environment().items():
+        monkeypatch.setenv(name, value)
+    if url is None:
+        monkeypatch.delenv("REDIS_URL")
+    else:
+        monkeypatch.setenv("REDIS_URL", url)
+    monkeypatch.setenv("DIAGNOSTICS_ENABLED", "false")
+    assert Settings.model_validate({}).REDIS_URL is None
+    monkeypatch.setenv("DIAGNOSTICS_ENABLED", "true")
+    with pytest.raises(ValidationError, match="REDIS_URL"):
+        Settings.model_validate({})
 
 
 def test_settings_invalid_secret_does_not_echo_value(monkeypatch: pytest.MonkeyPatch) -> None:

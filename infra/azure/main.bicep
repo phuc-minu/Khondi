@@ -1,7 +1,7 @@
 targetScope = 'resourceGroup'
 
 @description('Azure region for the Khondi environment.')
-param location string = 'eastus'
+param location string = 'westus3'
 @description('Short environment name used in resource names and tags.')
 param environmentName string = 'single'
 @description('Unique suffix for globally unique resource names.')

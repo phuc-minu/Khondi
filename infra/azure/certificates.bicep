@@ -1,4 +1,4 @@
-param location string = 'eastus'
+param location string = 'westus3'
 param environmentName string
 param domain string = 'khondi.com'
 resource env 'Microsoft.App/managedEnvironments@2024-03-01' existing = {

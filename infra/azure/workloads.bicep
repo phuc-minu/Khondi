@@ -1,4 +1,4 @@
-param location string = 'eastus'
+param location string = 'westus3'
 param registry string
 param vault string
 param environmentName string
@@ -103,7 +103,7 @@ module apiIdentity './identity.bicep' = if (stage == 'serve') {
     name: '${environmentName}-api-id'
     registry: registry
     vault: vault
-    secretNames: ['database-url', 'redis-url', 'clerk-jwt-key', 'account-log-hash-key', 'openai-api-key']
+    secretNames: ['database-url', 'clerk-jwt-key', 'account-log-hash-key', 'openai-api-key']
   }
 }
 resource api 'Microsoft.App/containerApps@2024-03-01' = if (stage == 'serve') {
@@ -130,7 +130,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (stage == 'serve') {
           identity: apiIdentity!.outputs.id
         }
       ]
-      secrets: [for key in ['database-url', 'redis-url', 'clerk-jwt-key', 'account-log-hash-key', 'openai-api-key']: {
+      secrets: [for key in ['database-url', 'clerk-jwt-key', 'account-log-hash-key', 'openai-api-key']: {
         name: key
         identity: apiIdentity!.outputs.id
         keyVaultUrl: '${kv.properties.vaultUri}secrets/${key}'
@@ -195,10 +195,6 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (stage == 'serve') {
             {
               name: 'DATABASE_URL'
               secretRef: 'database-url'
-            }
-            {
-              name: 'REDIS_URL'
-              secretRef: 'redis-url'
             }
             {
               name: 'CLERK_JWT_KEY'

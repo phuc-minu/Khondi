@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     PORT: int = 8000
     ENVIRONMENT: Literal["local", "ci", "dev"]
     DATABASE_URL: SecretStr
-    REDIS_URL: SecretStr
+    REDIS_URL: OptionalSecret = None
     DIAGNOSTICS_ENABLED: bool = False
     OTEL_EXPORTER_OTLP_ENDPOINT: OptionalUrl = None
     CLERK_JWT_KEY: OptionalSecret = None
@@ -68,6 +68,12 @@ class Settings(BaseSettings):
                 )
         return self
 
+    @model_validator(mode="after")
+    def validate_queue(self) -> Self:
+        if self.DIAGNOSTICS_ENABLED and self.REDIS_URL is None:
+            raise ValueError("REDIS_URL is required when diagnostics are enabled")
+        return self
+
     @property
     def database_dsn(self) -> PostgresDsn:
         try:
@@ -77,6 +83,8 @@ class Settings(BaseSettings):
 
     @property
     def redis_dsn(self) -> RedisDsn:
+        if self.REDIS_URL is None:
+            raise ValueError("REDIS_URL is not configured")
         try:
             return RedisDsn(self.REDIS_URL.get_secret_value())
         except ValueError:
