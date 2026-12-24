@@ -58,10 +58,10 @@ def synthetic_response(text: str, status: str = "completed") -> dict[str, object
         (200, "failed", "unavailable", 1),
         (200, "missing_usage", "invalid_output", 1),
         (200, "unsupported_effort", "success", 1),
-        (429, "", "rate_limited", 2),
-        (500, "", "unavailable", 2),
-        (0, "timeout", "timeout", 2),
-        (0, "connection", "unavailable", 2),
+        (429, "", "rate_limited", 1),
+        (500, "", "unavailable", 1),
+        (0, "timeout", "timeout", 1),
+        (0, "connection", "unavailable", 1),
         (400, "", "BadRequestError", 1),
         (401, "", "AuthenticationError", 1),
         (403, "", "PermissionDeniedError", 1),
@@ -175,7 +175,7 @@ def test_responses_api(
     else:
         assert result.usage is None
     if http_status != 200:
-        assert result.unreported_attempts == 2
+        assert result.unreported_attempts == 1
     if body == "missing_usage":
         assert result.unreported_attempts == 1
 
@@ -215,7 +215,7 @@ def test_responses_api(
 
 
 @pytest.mark.parametrize("first_status", [200, 429])
-def test_sdk_and_invalid_output_retries_share_two_attempts(first_status: int) -> None:
+def test_each_adapter_call_makes_one_wire_attempt(first_status: int) -> None:
     retries: list[str] = []
 
     def handle(request: httpx.Request) -> httpx.Response:
@@ -233,7 +233,9 @@ def test_sdk_and_invalid_output_retries_share_two_attempts(first_status: int) ->
             provider = OpenAIEstimateProvider(client, MODEL, "low", 5500, 8000)
             request = EstimateInput.model_validate(trip())
             first = await provider.estimate(request)
-            assert isinstance(first, ProviderFailure) and first.kind == "invalid_output"
+            assert isinstance(first, ProviderFailure) and first.kind == (
+                "rate_limited" if first_status == 429 else "invalid_output"
+            )
             assert first.unreported_attempts == (1 if first_status == 429 else 0)
             second = await provider.estimate(request)
             assert isinstance(second, ProviderFailure)
@@ -241,4 +243,4 @@ def test_sdk_and_invalid_output_retries_share_two_attempts(first_status: int) ->
             assert second.unreported_attempts == (0 if first_status == 429 else 1)
 
     asyncio.run(run())
-    assert retries == (["0", "1"] if first_status == 429 else ["0", "0"])
+    assert retries == ["0", "0"]

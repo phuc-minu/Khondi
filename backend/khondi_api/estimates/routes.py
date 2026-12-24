@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, date, datetime
 from math import ceil, floor
 from typing import Annotated
@@ -114,7 +115,15 @@ async def estimate_budget(
             try:
                 return await generate(provider, trip, settings, attempt)
             finally:
-                await settle(engine, month, attempt.id, attempt.cost_microdollars)
+                settlement = asyncio.create_task(
+                    settle(engine, month, attempt.id, attempt.cost_microdollars)
+                )
+                try:
+                    await asyncio.shield(settlement)
+                except asyncio.CancelledError:
+                    # Keep the engine alive until the transaction has committed.
+                    await settlement
+                    raise
     except (SQLAlchemyError, OSError, TimeoutError):
         raise EstimateError(
             503,

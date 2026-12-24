@@ -135,6 +135,8 @@ class ProviderFailure(BaseModel):
     usage: ProviderUsage | None
     unreported_attempts: int = Field(default=0, ge=0)
     refused: bool = False
+    retryable: bool = False
+    preflight_denied: bool = False
 
 
 ProviderResult = ProviderSuccess | ProviderFailure

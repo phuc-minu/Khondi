@@ -3,7 +3,7 @@ import hmac
 import json
 import socket
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -16,14 +16,16 @@ from conftest import LogLines, admin, fetch_value
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from fastapi.testclient import TestClient
-from httpx import ASGITransport, AsyncClient, MockTransport, Request, Response
+from httpx import ASGITransport, AsyncClient, MockTransport, ReadTimeout, Request, Response
 from openai import AsyncOpenAI
+from sqlalchemy.ext.asyncio import AsyncEngine
 from test_anthropic_estimates import MODEL, synthetic_message
 from test_budget_contract import assert_budget_error_contract
 from test_openai_estimates import MODEL as OPENAI_MODEL
 from test_openai_estimates import synthetic_response
 
 from khondi_api.estimates.fixture import FixtureEstimateProvider
+from khondi_api.estimates.limits import settle
 from khondi_api.estimates.routes import get_provider
 from khondi_api.estimates.schemas import (
     EstimateInput,
@@ -98,14 +100,26 @@ def database(fresh_database: str, monkeypatch: pytest.MonkeyPatch, configured: N
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize(("cap", "status"), [("0.026999", 503), ("0.027", 502)])
+@pytest.mark.parametrize(
+    ("cap", "scenario", "status", "cost", "calls"),
+    [
+        ("0.026999", "no_capacity", 503, 0, 0),
+        ("0.027", "retry", 502, 14100, 2),
+        ("0.027", "timeout", 503, 13500, 1),
+        ("0.027", "second_timeout", 503, 14100, 2),
+        ("0.027", "over_ceiling", 503, 0, 0),
+    ],
+)
 @pytest.mark.parametrize("vendor", ["anthropic", "openai"])
-def test_live_adapter_keeps_api_reservation_across_sdk_retry(
+def test_live_adapter_keeps_api_reservation_across_service_retry(
     database: str,
     private_key: rsa.RSAPrivateKey,
     monkeypatch: pytest.MonkeyPatch,
     cap: str,
+    scenario: str,
     status: int,
+    cost: int,
+    calls: int,
     vendor: str,
 ) -> None:
     monkeypatch.setenv("ESTIMATE_PROVIDER", vendor)
@@ -113,11 +127,15 @@ def test_live_adapter_keeps_api_reservation_across_sdk_retry(
     monkeypatch.setenv("ESTIMATE_PRICE_INPUT_PER_MTOK_USD", "1")
     monkeypatch.setenv("ESTIMATE_PRICE_OUTPUT_PER_MTOK_USD", "1")
     monkeypatch.setenv("ESTIMATE_MONTHLY_CAP_USD", cap)
+    if scenario == "over_ceiling":
+        monkeypatch.setenv("ESTIMATE_MAX_INPUT_TOKENS", "1")
     wire: list[Request] = []
 
     def synthetic(request: Request) -> Response:
         wire.append(request)
-        if len(wire) == 1:
+        if scenario == "timeout" or (scenario == "second_timeout" and len(wire) == 2):
+            raise ReadTimeout("synthetic timeout", request=request)
+        if scenario == "retry" and len(wire) == 1:
             return Response(429, headers={"retry-after-ms": "1"}, json={"type": "error"})
         payload = (
             synthetic_response("{") if vendor == "openai" else synthetic_message("{", "end_turn")
@@ -136,16 +154,17 @@ def test_live_adapter_keeps_api_reservation_across_sdk_retry(
     monkeypatch.setattr(f"khondi_api.main.make_{vendor}_client", client_factory)
     with TestClient(app) as client:
         response = client.post(PATH, headers=bearer(private_key), json=trip())
+        if cost:
+            denied = client.post(PATH, headers=bearer(private_key), json=trip())
+            assert denied.status_code == 503
+            assert denied.json()["reason"] == "paused"
     assert response.status_code == status
     assert not hasattr(app.state, "estimate_client")
-    if status == 503:
-        assert not wire
-    else:
-        assert len(wire) == 2
-        assert (
-            asyncio.run(fetch_value(database, "SELECT spent_microdollars FROM estimate_spend"))
-            == 14100
-        )
+    assert len(wire) == calls
+    assert all(request.headers["x-stainless-retry-count"] == "0" for request in wire)
+    assert (
+        asyncio.run(fetch_value(database, "SELECT spent_microdollars FROM estimate_spend")) == cost
+    )
     assert (
         asyncio.run(fetch_value(database, "SELECT reserved_microdollars FROM estimate_spend")) == 0
     )
@@ -454,6 +473,38 @@ def test_inflight_lock_and_takeover(database: str, private_key: rsa.RSAPrivateKe
 
 
 @pytest.mark.integration
+def test_cancel_during_settlement(
+    database: str, private_key: rsa.RSAPrivateKey, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ESTIMATE_PRICE_INPUT_PER_MTOK_USD", "1")
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    async def delayed_settle(engine: AsyncEngine, month: date, identifier: UUID, cost: int) -> None:
+        entered.set()
+        await release.wait()
+        await settle(engine, month, identifier, cost)
+
+    monkeypatch.setattr("khondi_api.estimates.routes.settle", delayed_settle)
+
+    async def exercise() -> None:
+        async with (
+            app.router.lifespan_context(app),
+            AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
+        ):
+            task = asyncio.create_task(client.post(PATH, json=trip(), headers=bearer(private_key)))
+            await asyncio.wait_for(entered.wait(), timeout=12)
+            task.cancel()
+            release.set()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        assert await fetch_value(database, "SELECT spent_microdollars FROM estimate_spend") == 250
+        assert await fetch_value(database, "SELECT reserved_microdollars FROM estimate_spend") == 0
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.integration
 def test_monthly_cap_and_expired_reservations(
     database: str,
     private_key: rsa.RSAPrivateKey,
@@ -461,7 +512,7 @@ def test_monthly_cap_and_expired_reservations(
 ) -> None:
     monkeypatch.setenv("ESTIMATE_PRICE_INPUT_PER_MTOK_USD", "1")
     monkeypatch.setenv("ESTIMATE_PRICE_OUTPUT_PER_MTOK_USD", "1")
-    monkeypatch.setenv("ESTIMATE_MONTHLY_CAP_USD", "0.054")
+    monkeypatch.setenv("ESTIMATE_MONTHLY_CAP_USD", "0.108")
     fake = GatedProvider(2)
     app.dependency_overrides[get_provider] = lambda: fake
     month = datetime.now(UTC).date().replace(day=1)
@@ -501,14 +552,14 @@ def test_monthly_cap_and_expired_reservations(
                         database,
                         "SELECT spent_microdollars + reserved_microdollars FROM estimate_spend",
                     )
-                    == 54000
+                    == 108000
                 )
                 assert await fetch_value(database, "SELECT count(*) FROM estimate_reservation") == 2
             finally:
                 fake.release.set()
                 responses = await asyncio.gather(*requests)
             assert sorted(response.status_code for response in responses) == [200, 200] + [503] * 4
-        assert await fetch_value(database, "SELECT spent_microdollars FROM estimate_spend") == 1200
+        assert await fetch_value(database, "SELECT spent_microdollars FROM estimate_spend") == 55200
         assert await fetch_value(database, "SELECT reserved_microdollars FROM estimate_spend") == 0
         assert await fetch_value(database, "SELECT count(*) FROM estimate_reservation") == 0
 

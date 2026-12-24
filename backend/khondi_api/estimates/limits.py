@@ -67,14 +67,16 @@ async def reserve(
 ) -> None:
     params = {"month": month, "id": identifier, "maximum": maximum, "cap": cap}
     ensure_month = text("INSERT INTO estimate_spend (month) VALUES (:month) ON CONFLICT DO NOTHING")
-    release_expired = text("""
+    charge_expired = text("""
         WITH expired AS (
             DELETE FROM estimate_reservation
             WHERE month = :month AND created_at < now() - interval '10 minutes'
             RETURNING amount_microdollars
         )
         UPDATE estimate_spend
-        SET reserved_microdollars = reserved_microdollars -
+        SET spent_microdollars = spent_microdollars +
+            COALESCE((SELECT sum(amount_microdollars) FROM expired), 0),
+            reserved_microdollars = reserved_microdollars -
             COALESCE((SELECT sum(amount_microdollars) FROM expired), 0)
         WHERE month = :month
     """)
@@ -87,7 +89,7 @@ async def reserve(
     async with engine.begin() as conn:
         await conn.execute(ensure_month, params)
         await lock_month(conn, month)
-        await conn.execute(release_expired, params)
+        await conn.execute(charge_expired, params)
         admitted = await conn.scalar(admit, params)
         if admitted is not None:
             await conn.execute(remember, params)
