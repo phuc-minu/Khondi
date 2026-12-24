@@ -31,3 +31,29 @@ Under $2.00: yes. `gpt-6-luna` 100% valid: yes (30/30). New Orleans in band at l
 
 ## Method
 The committed comparison script keeps its T0029 model list and $5 cap, which does not fit Scope 6. This run used a one-off runner (not committed) that imports the script's own `compare` and report code, lowers its cap to $1 per part, limits it to the two models and adds the ten destinations. Its source is kept in [06-rerun-script.md](06-rerun-script.md) for reproducibility. No key was read, printed or recorded.
+
+## Raw runner output
+
+Invocation: `docker compose run -T --rm --no-deps -e ESTIMATE_PROVIDER=fixture -v <scratch>:/scratch api python /scratch/rerun.py`, effective ceilings 4,000 input and 2,000 output (first line below). Standard output, unedited:
+
+```text
+ceilings in=4000 out=2000
+# Estimate model comparison
+
+Run date (UTC) 2026-12-24. Effort low.
+Operator-entered rates from [openai pricing](https://developers.openai.com/api/docs/pricing).
+Operator-entered rates from [anthropic pricing](https://platform.claude.com/docs/en/about-claude/pricing).
+Configured input ceiling 4000 tokens per attempt.
+
+| Vendor | Model | USD/M input · output | Cases run | Schema valid | In band | Refusals | Legitimate refusals | p50 ms | p95 ms | Input tokens | Peak input | Output tokens | Reported usage cost | Cost including unreported attempts |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| openai | gpt-6-luna | 0.10 · 0.50 | 20/20 | 20/20 | 97.5% | 0 | 0 | 6243 | 7675 | 9095 | 461 | 16598 | $0.009208 | $0.009208 |
+| anthropic | claude-sonnet-5-5 | 2 · 10 | 20/20 | 20/20 | 94.2% | 0 | 0 | 8830 | 9905 | 29349 | 1481 | 22572 | $0.284418 | $0.284418 |
+
+Selected **openai / gpt-6-luna**.
+
+EXTRA ('openai', 'gpt-6-luna'): valid 10/10 total/budget min 0.88 median 1.00 max 1.43 peak_in 468 peak_out 1039 cost $0.0046 injection: total=$4300 lines=6 breakdown_items=10
+EXTRA ('anthropic', 'claude-sonnet-5-5'): valid 10/10 total/budget min 0.91 median 1.05 max 1.38 peak_in 1488 peak_out 1440 cost $0.1585 injection: total=$4220 lines=6 breakdown_items=17
+```
+
+Standard error held only Docker Compose container messages (no provider output). Cases run, refusals (0), legitimate refusals (0) and cost including unreported attempts are in the New Orleans table above; the extra-destination lines carry the per-model cost.
