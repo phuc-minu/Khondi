@@ -39,20 +39,17 @@ tracer = trace.get_tracer(__name__)
 
 _SCHEMA = output_schema()
 _FIXED_INPUT_BOUND = fixed_input_token_bound(_SCHEMA)
-_MAX_ATTEMPTS = 2
 _EFFORT_MODELS = frozenset({"gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.3-astra"})
 
 
 def make_openai_client() -> AsyncOpenAI:
     # OPENAI_LOG=debug can expose the request body through the SDK logger.
     logging.getLogger("openai._base_client").setLevel(logging.WARNING)
-    return AsyncOpenAI(
-        base_url="https://api.openai.com/v1", timeout=20, max_retries=_MAX_ATTEMPTS - 1
-    )
+    return AsyncOpenAI(base_url="https://api.openai.com/v1", timeout=20, max_retries=0)
 
 
 class OpenAIEstimateProvider:
-    """One logical estimate with a shared budget for SDK and invalid-output retries."""
+    """One wire attempt per call. The service owns retries and settlement."""
 
     def __init__(
         self,
@@ -67,7 +64,6 @@ class OpenAIEstimateProvider:
         self._effort = effort
         self._input_ceiling = input_ceiling
         self._output_ceiling = output_ceiling
-        self._remaining = _MAX_ATTEMPTS
 
     async def estimate(self, request: EstimateInput) -> ProviderResult:
         with tracer.start_as_current_span(
@@ -92,15 +88,12 @@ class OpenAIEstimateProvider:
             return result
 
     async def _estimate(self, message: str, started: float) -> ProviderResult:
-        if self._remaining == 0:
-            return ProviderFailure(kind="invalid_output", usage=None)
         if _FIXED_INPUT_BOUND + len(message.encode()) > self._input_ceiling:
-            return ProviderFailure(kind="unavailable", usage=None)
+            return ProviderFailure(kind="unavailable", usage=None, preflight_denied=True)
 
-        attempts = self._remaining
         client = self._client
-        if attempts - 1 != client.max_retries:
-            client = client.with_options(max_retries=attempts - 1)
+        if client.max_retries:
+            client = client.with_options(max_retries=0)
         reasoning: Reasoning = {"effort": self._effort}
         try:
             raw = await client.responses.with_raw_response.create(
@@ -121,11 +114,11 @@ class OpenAIEstimateProvider:
                 reasoning=reasoning if self._model in _EFFORT_MODELS else omit,
             )
         except RateLimitError:
-            return self._unreported("rate_limited")
+            return self._unreported("rate_limited", retryable=True)
         except APITimeoutError:
             return self._unreported("timeout")
         except (InternalServerError, APIConnectionError):
-            return self._unreported("unavailable")
+            return self._unreported("unavailable", retryable=True)
         except (
             AuthenticationError,
             PermissionDeniedError,
@@ -135,11 +128,6 @@ class OpenAIEstimateProvider:
             logger.error(type(error).__name__)
             return self._unreported("unavailable")
 
-        # Unknown retry metadata consumes the entire reserved attempt budget.
-        retries = int(
-            attempts > 1 and raw.http_request.headers.get("x-stainless-retry-count") != "0"
-        )
-        self._remaining -= 1 + retries
         response = raw.parse()
         usage = (
             ProviderUsage(
@@ -152,7 +140,7 @@ class OpenAIEstimateProvider:
             if response.usage is not None
             else None
         )
-        unreported = retries + int(usage is None)
+        unreported = int(usage is None)
         refused = any(
             part.type == "refusal"
             for item in response.output
@@ -165,10 +153,9 @@ class OpenAIEstimateProvider:
             )
         if response.status == "completed" and usage is not None:
             if (estimate := parse_provider_output(response.output_text)) is not None:
-                return ProviderSuccess(estimate=estimate, usage=usage, unreported_attempts=retries)
+                return ProviderSuccess(estimate=estimate, usage=usage)
         return ProviderFailure(kind="invalid_output", usage=usage, unreported_attempts=unreported)
 
-    def _unreported(self, kind: FailureKind) -> ProviderFailure:
-        failure = ProviderFailure(kind=kind, usage=None, unreported_attempts=self._remaining)
-        self._remaining = 0
-        return failure
+    @staticmethod
+    def _unreported(kind: FailureKind, *, retryable: bool = False) -> ProviderFailure:
+        return ProviderFailure(kind=kind, usage=None, unreported_attempts=1, retryable=retryable)

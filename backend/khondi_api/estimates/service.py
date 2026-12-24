@@ -101,12 +101,17 @@ async def generate(
         settings, settings.ESTIMATE_MAX_INPUT_TOKENS, settings.ESTIMATE_MAX_OUTPUT_TOKENS
     )
     unknown_cost = Decimal(0)
-    if settings.ESTIMATE_PROVIDER == "anthropic" and settings.ESTIMATE_MODEL is not None:
+    paid = settings.ESTIMATE_PROVIDER != "fixture"
+    if paid and settings.ESTIMATE_MODEL is not None:
         attempt.model = settings.ESTIMATE_MODEL
-    for _ in range(2):
-        if settings.ESTIMATE_PROVIDER == "anthropic":
+    for index in range(2):
+        if paid:
             # If cancellation or an unexpected response prevents accounting, settle the reservation.
-            attempt.cost_microdollars = ceil(2 * attempt_ceiling)
+            attempt.cost_microdollars = ceil(
+                unknown_cost
+                + price(settings, attempt.input_tokens, attempt.output_tokens)
+                + attempt_ceiling
+            )
         try:
             async with timeout(20):
                 result = await provider.estimate(trip)
@@ -121,12 +126,14 @@ async def generate(
             attempt.model, attempt.prompt_version = usage.model, usage.prompt_version
             attempt.input_tokens += usage.input_tokens
             attempt.output_tokens += usage.output_tokens
-        unknown_cost += result.unreported_attempts * attempt_ceiling
+        if paid and usage is None and isinstance(result, ProviderFailure):
+            if not result.preflight_denied:
+                unknown_cost += attempt_ceiling
         attempt.cost_microdollars = ceil(
             price(settings, attempt.input_tokens, attempt.output_tokens) + unknown_cost
         )
         if isinstance(result, ProviderFailure):
-            if result.kind == "invalid_output":
+            if result.kind == "invalid_output" or (result.retryable and index == 0):
                 continue
             raise EstimateError(
                 503,

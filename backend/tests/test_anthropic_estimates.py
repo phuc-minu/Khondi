@@ -39,11 +39,11 @@ def synthetic_message(text: str, stop: str) -> dict[str, object]:
         (200, "end_turn", "max_input", "success", 1),
         (200, "max_tokens", "valid", "invalid_output", 1),
         (200, "refusal", "valid", "refused", 1),
-        (429, "", "", "rate_limited", 2),
-        (500, "", "", "unavailable", 2),
-        (529, "", "", "unavailable", 2),
-        (0, "", "timeout", "timeout", 2),
-        (0, "", "connection", "unavailable", 2),
+        (429, "", "", "rate_limited", 1),
+        (500, "", "", "unavailable", 1),
+        (529, "", "", "unavailable", 1),
+        (0, "", "timeout", "timeout", 1),
+        (0, "", "connection", "unavailable", 1),
         (400, "", "", "BadRequestError", 1),
         (401, "", "", "AuthenticationError", 1),
         (403, "", "", "PermissionDeniedError", 1),
@@ -164,7 +164,7 @@ def test_anthropic_messages(
 
 
 @pytest.mark.parametrize("first_status", [200, 429])
-def test_invalid_output_and_sdk_retries_share_two_attempts(first_status: int) -> None:
+def test_each_adapter_call_makes_one_wire_attempt(first_status: int) -> None:
     requests: list[str] = []
 
     def handle(request: httpx.Request) -> httpx.Response:
@@ -183,7 +183,9 @@ def test_invalid_output_and_sdk_retries_share_two_attempts(first_status: int) ->
             adapter = AnthropicEstimateProvider(client, MODEL, "low", 5500, 8000)
             request = EstimateInput.model_validate(trip())
             first = await adapter.estimate(request)
-            assert isinstance(first, ProviderFailure) and first.kind == "invalid_output"
+            assert isinstance(first, ProviderFailure) and first.kind == (
+                "rate_limited" if first_status == 429 else "invalid_output"
+            )
             assert first.unreported_attempts == (1 if first_status == 429 else 0)
             second = await adapter.estimate(request)
             assert isinstance(second, ProviderFailure)
@@ -191,4 +193,4 @@ def test_invalid_output_and_sdk_retries_share_two_attempts(first_status: int) ->
             assert second.unreported_attempts == (0 if first_status == 429 else 1)
 
     asyncio.run(run())
-    assert requests == (["0", "1"] if first_status == 429 else ["0", "0"])
+    assert requests == ["0", "0"]

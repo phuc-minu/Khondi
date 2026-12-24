@@ -39,15 +39,14 @@ tracer = trace.get_tracer(__name__)
 
 _SCHEMA = transform_schema(output_schema())
 _FIXED_INPUT_BOUND = fixed_input_token_bound(_SCHEMA)
-_MAX_ATTEMPTS = 2
 
 
 def make_anthropic_client() -> AsyncAnthropic:
-    return AsyncAnthropic(timeout=20, max_retries=_MAX_ATTEMPTS - 1)
+    return AsyncAnthropic(timeout=20, max_retries=0)
 
 
 class AnthropicEstimateProvider:
-    """One logical estimate with a shared budget for SDK and invalid-output retries."""
+    """One wire attempt per call. The service owns retries and settlement."""
 
     def __init__(
         self,
@@ -62,7 +61,6 @@ class AnthropicEstimateProvider:
         self._effort = effort
         self._input_ceiling = input_ceiling
         self._output_ceiling = output_ceiling
-        self._remaining = _MAX_ATTEMPTS
 
     async def estimate(self, request: EstimateInput) -> ProviderResult:
         with tracer.start_as_current_span(
@@ -87,15 +85,12 @@ class AnthropicEstimateProvider:
             return result
 
     async def _estimate(self, message: str, started: float) -> ProviderResult:
-        if self._remaining == 0:
-            return ProviderFailure(kind="invalid_output", usage=None)
         if _FIXED_INPUT_BOUND + len(message.encode()) > self._input_ceiling:
-            return ProviderFailure(kind="unavailable", usage=None)
+            return ProviderFailure(kind="unavailable", usage=None, preflight_denied=True)
 
-        attempts = self._remaining
         client = self._client
-        if attempts - 1 != client.max_retries:
-            client = client.with_options(max_retries=attempts - 1)
+        if client.max_retries:
+            client = client.with_options(max_retries=0)
         try:
             raw = await client.messages.with_raw_response.create(
                 model=self._model,
@@ -108,11 +103,11 @@ class AnthropicEstimateProvider:
                 },
             )
         except RateLimitError:
-            return self._unreported("rate_limited")
+            return self._unreported("rate_limited", retryable=True)
         except APITimeoutError:
             return self._unreported("timeout")
         except (InternalServerError, OverloadedError, APIConnectionError):
-            return self._unreported("unavailable")
+            return self._unreported("unavailable", retryable=True)
         except (
             AuthenticationError,
             PermissionDeniedError,
@@ -122,15 +117,9 @@ class AnthropicEstimateProvider:
             logger.error(type(error).__name__)
             return self._unreported("unavailable")
 
-        # The SDK attaches a retry count to its outgoing request. Missing or unknown
-        # metadata consumes the entire reserved attempt budget.
-        retries = (
-            int(raw.http_request.headers.get("x-stainless-retry-count") != "0")
-            if attempts > 1
-            else 0
-        )
-        self._remaining -= 1 + retries
         response = raw.parse()
+        if response.usage is None:
+            return self._unreported("invalid_output")
         usage = ProviderUsage(
             model=response.model,
             prompt_version=PROMPT_VERSION,
@@ -141,16 +130,13 @@ class AnthropicEstimateProvider:
             latency_ms=int((perf_counter() - started) * 1000),
         )
         if response.stop_reason == "refusal":
-            return ProviderFailure(
-                kind="unavailable", usage=usage, unreported_attempts=retries, refused=True
-            )
+            return ProviderFailure(kind="unavailable", usage=usage, refused=True)
         if response.stop_reason == "end_turn":
             text = next((block.text for block in response.content if block.type == "text"), "")
             if (estimate := parse_provider_output(text)) is not None:
-                return ProviderSuccess(estimate=estimate, usage=usage, unreported_attempts=retries)
-        return ProviderFailure(kind="invalid_output", usage=usage, unreported_attempts=retries)
+                return ProviderSuccess(estimate=estimate, usage=usage)
+        return ProviderFailure(kind="invalid_output", usage=usage)
 
-    def _unreported(self, kind: FailureKind) -> ProviderFailure:
-        failure = ProviderFailure(kind=kind, usage=None, unreported_attempts=self._remaining)
-        self._remaining = 0
-        return failure
+    @staticmethod
+    def _unreported(kind: FailureKind, *, retryable: bool = False) -> ProviderFailure:
+        return ProviderFailure(kind=kind, usage=None, unreported_attempts=1, retryable=retryable)
