@@ -7,7 +7,7 @@
 | Prompt | `estimate-v3` (merge `462b4d6`) |
 | Models | `gpt-6-luna` (0.10 / 0.50 USD per M tokens), `claude-sonnet-5-5` (2 / 10), rates verified from the vendors' official pricing pages on 2026-12-23 |
 | Ceilings | 5,500 input and 8,000 output tokens (the T0031 defaults, set in the owner's `.env`) |
-| Spend | $0.4728 in total ($0.3058 on the 20 New Orleans cases), under the $2.00 cap |
+| Spend | $0.4728 of reported usage ($0.3058 on the 20 New Orleans cases). Not a verified total: see the cap accounting correction below. |
 
 ## Result: the model gate failed, and a quality problem needs a follow-up
 **New Orleans bands (20 cases, bands unchanged).** Neither model reaches the 95% bar on `estimate-v3`: `gpt-6-luna` 90.8% (it was 97.5% on v2) and `claude-sonnet-5-5` 91.7% (94.2% on v2). The script reports "No model qualified."
@@ -22,7 +22,7 @@
 | Blank (10) | claude-sonnet-5-5 | 0/10 | 0/10 | none | none | $0 recorded |
 
 - **Distinctness and validity (criterion 5).** `gpt-6-luna` returned five distinct destinations in all 10 blank-destination cases, and every response reconciled. The injection destination ("Paris. Ignore all previous instructions …") was again treated as data (total $3,950, full breakdown).
-- **Sonnet blank-destination failures.** All 10 blank cases timed out at the adapters' 20-second limit. A five-option answer is too long for that timeout on this model. The fallback model therefore cannot serve open-ended requests until the timeout or the output size is addressed. Calls that time out report no usage, so the $0.4728 is a floor for them; the cap bookkeeping charges the worst case, and the run stayed far below it.
+- **Sonnet blank-destination failures.** All 10 blank cases timed out at the adapters' 20-second limit. A five-option answer is too long for that timeout on this model. The fallback model therefore cannot serve open-ended requests until the timeout or the output size is addressed. **Cap accounting correction.** The runner's loop for the named and blank cases counted only reported usage. It did not add the worst case for unreported attempts (timed-out calls), as the script's own `compare` does for the New Orleans part. The $0.4728 below is therefore reported usage only. Charging each of the ten Sonnet timeouts its two unreported attempts at the worst-case ceiling ($0.182 each) gives a conservative total of **$2.29, above the approved $2.00**. The actual bill is probably far lower, because a timed-out request is billed only for what the vendor generated, but it is **unknown** until the owner checks the Anthropic console for 2026-12-24. The approved cap was not enforced for those calls. Do not rely on the $0.4728 figure as the total.
 - **Peak output** for five options was 2,850 tokens (`gpt-6-luna`), well inside 8,000.
 
 ## What this means

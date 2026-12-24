@@ -87,6 +87,7 @@ async def main():
                         break
                     rs = await run_case(model, case)
                     for r in rs:
+                        # NOTE: unreported attempts were NOT charged here (see the report's correction).
                         if r.usage:
                             pin = max(pin, r.usage.input_tokens)
                             pout = max(pout, r.usage.output_tokens)
