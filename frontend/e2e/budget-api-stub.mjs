@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 
@@ -30,17 +31,29 @@ createServer(async (request, response) => {
     send(200, { count: calls.get(url.searchParams.get("origin")) ?? 0 });
     return;
   }
-  if (request.method !== "POST" || request.url !== "/v1/budget-estimates") {
+  const list = url.pathname === "/v1/anywhere-reports";
+  const detail = url.pathname === "/v1/anywhere-details";
+  if (request.method !== "POST" || (!list && !detail && url.pathname !== "/v1/budget-estimates")) {
     send(404, {});
     return;
   }
   const chunks = [];
   for await (const chunk of request) chunks.push(chunk);
-  const { origin, destination, budget_usd } = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  const { origin, destination, budget_usd, report_token, option_index } = JSON.parse(Buffer.concat(chunks).toString("utf8"));
   if (typeof origin === "string") calls.set(origin, (calls.get(origin) ?? 0) + 1);
   if (!/^Bearer \S+$/.test(request.headers.authorization ?? "")) {
     const denied = errors.find(({ body }) => body.code === "unauthenticated");
     send(denied.status, denied.body);
+    return;
+  }
+  if (detail) {
+    const [budget] = (report_token ?? "").split(".");
+    const option = estimates.options.at(option_index);
+    if (!option || !/^\d+\.[\w-]+$/.test(report_token ?? "")) {
+      send(410, { code: "report_invalid", message: "This report is unavailable." });
+      return;
+    }
+    send(200, compare(option, Number(budget) * 100));
     return;
   }
   const match = cases.get(origin);
@@ -50,11 +63,29 @@ createServer(async (request, response) => {
     return;
   }
   const budget_cents = budget_usd * 100;
+  if (list) {
+    const report_id = randomUUID();
+    const options = estimates.options.map((option, option_index) => {
+      const { destination, summary, total_cents, difference_cents, status, label } = compare(option, budget_cents);
+      return { option_index, destination, reason: summary, total_cents, difference_cents, status, label };
+    }).sort(byBudget);
+    send(200, {
+      version: "anywhere-v1", currency: "USD", report_id, budget_cents, options,
+      report_token: `${budget_usd}.${report_id}`, expires_at: new Date(Date.now() + 30 * 60_000).toISOString(),
+    });
+    return;
+  }
   const report = destination ? estimate : estimates;
-  const options = report.options.map((option) => {
-    const difference_cents = budget_cents - option.total_cents;
-    const status = difference_cents > 0 ? "under" : difference_cents < 0 ? "over" : "on";
-    return { ...option, destination: destination ?? option.destination, difference_cents, status };
-  }).sort((a, b) => Math.abs(a.difference_cents) - Math.abs(b.difference_cents) || a.total_cents - b.total_cents);
+  const options = report.options.map((option) => compare({ ...option, destination: destination ?? option.destination }, budget_cents)).sort(byBudget);
   send(200, { ...report, budget_cents, options });
 }).listen(4304, "::1");
+
+function compare(option, budget) {
+  const difference_cents = budget - option.total_cents;
+  const status = difference_cents > 0 ? "under" : difference_cents < 0 ? "over" : "on";
+  return { ...option, difference_cents, status };
+}
+
+function byBudget(a, b) {
+  return Math.abs(a.difference_cents) - Math.abs(b.difference_cents) || a.total_cents - b.total_cents;
+}

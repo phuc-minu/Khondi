@@ -6,7 +6,7 @@ const chicago = new Intl.DateTimeFormat("en-CA", {
 const dayMs = 86_400_000;
 const date = z.iso.date({ error: "Enter a valid date." });
 
-function place(error: string, optional = false) {
+export function place(error: string, optional = false) {
   return z.string().trim().refine((value) => {
     const length = [...value].length;
     return (optional && length === 0) || (length >= 2 && length <= 80);
@@ -45,8 +45,8 @@ function wholeNumber(min: number, max: number, error: string) {
 const categories = ["Flights", "Lodging", "Food", "Local transport", "Activities", "Other"] as const;
 const textUpTo = (max: number) => z.string().refine((value) => value.length > 0 && [...value].length <= max);
 const shortText = textUpTo(200);
-const timestamp = z.iso.datetime({ offset: true });
-const cents = z.number().int().nonnegative();
+export const timestamp = z.iso.datetime({ offset: true });
+export const cents = z.number().int().nonnegative();
 const estimateLine = z.strictObject({
   category: z.enum(categories),
   amount_cents: cents,
@@ -55,18 +55,25 @@ const estimateLine = z.strictObject({
   breakdown: z.array(z.strictObject({ label: textUpTo(80), amount_cents: cents })).min(1).max(6),
 }).refine((line) => line.breakdown.reduce((sum, item) => sum + item.amount_cents, 0) === line.amount_cents);
 
-const budgetOption = z.strictObject({
+export const costLabel = z.literal("AI estimate. Not a quote, a booking or a live price.");
+export const budgetMatch = z.strictObject({
+  total_cents: cents,
+  difference_cents: z.number().int(),
+  status: z.enum(["under", "on", "over"]),
+});
+export function destinationKey(destination: string) {
+  return destination.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ");
+}
+
+export const budgetOption = budgetMatch.extend({
   destination: place("Expected a destination using 2 to 80 characters."),
   summary: shortText,
   lines: z.array(estimateLine)
     .length(categories.length).refine((lines) => new Set(lines.map((line) => line.category)).size === categories.length),
-  total_cents: cents,
-  difference_cents: z.number().int(),
-  status: z.enum(["under", "on", "over"]),
   assumptions: z.array(shortText).min(1).max(8),
   not_included: z.array(shortText).max(8),
   generated_at: timestamp,
-  label: z.literal("AI estimate. Not a quote, a booking or a live price."),
+  label: costLabel,
 });
 
 export const budgetEstimate = z.strictObject({
@@ -76,7 +83,7 @@ export const budgetEstimate = z.strictObject({
   options: z.array(budgetOption),
 }).refine(({ budget_cents, options }) => {
   if (options.length !== 1 && options.length !== 5) return false;
-  const names = options.map(({ destination }) => destination.normalize("NFKC").toLowerCase().replace(/\s+/gu, " "));
+  const names = options.map(({ destination }) => destinationKey(destination));
   return new Set(names).size === options.length && options.every((option) => {
     const difference = budget_cents - option.total_cents;
     return option.lines.reduce((sum, line) => sum + line.amount_cents, 0) === option.total_cents
@@ -85,7 +92,7 @@ export const budgetEstimate = z.strictObject({
   });
 });
 
-const field = z.enum(["body", "origin", "destination", "start_date", "end_date", "adults", "children", "budget_usd"]);
+const field = z.enum(["body", "origin", "destination", "start_date", "end_date", "adults", "children", "budget_usd", "option_index", "report_token"]);
 const message = z.string().min(1);
 export const budgetError = z.discriminatedUnion("code", [
   z.strictObject({ code: z.literal("unauthenticated"), message }),
@@ -108,7 +115,10 @@ const errorStatus = {
 };
 
 export function upstreamAnswer(status: number, payload: unknown) {
-  if (status === 200) return budgetEstimate.safeParse(payload).data;
+  return status === 200 ? budgetEstimate.safeParse(payload).data : upstreamError(status, payload);
+}
+
+export function upstreamError(status: number, payload: unknown) {
   const error = budgetError.safeParse(payload).data;
   if (error?.message && errorStatus[error.code] === status) return error;
 }
@@ -122,4 +132,19 @@ export function fieldErrors(issues: readonly z.core.$ZodIssue[]): Extract<Budget
     field: field.safeParse(issue.path[0]).data ?? "body",
     message: issue.path.length ? issue.message : "Check the trip details.",
   }));
+}
+
+export function failureMessage(error: BudgetError) {
+  switch (error.code) {
+    case "unauthenticated": return "Your session has ended. Sign in again to get your estimate.";
+    case "invalid_input": return "Check the trip details.";
+    case "limit_reached": return error.reason === "daily"
+      ? "You've reached today's estimate limit."
+      : "An estimate is already running. Wait for it to finish, then try again.";
+    case "provider_unavailable": return error.reason === "paused"
+      ? "Estimates are paused for now. Please try again later."
+      : unavailable.message;
+    case "auth_not_configured": return unavailable.message;
+    case "estimate_incomplete": return "We couldn't complete this estimate.";
+  }
 }
