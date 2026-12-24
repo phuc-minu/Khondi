@@ -500,6 +500,7 @@ def test_cancel_during_settlement(
                 await task
         assert await fetch_value(database, "SELECT spent_microdollars FROM estimate_spend") == 250
         assert await fetch_value(database, "SELECT reserved_microdollars FROM estimate_spend") == 0
+        assert await fetch_value(database, "SELECT count(*) FROM estimate_inflight") == 0
 
     asyncio.run(exercise())
 

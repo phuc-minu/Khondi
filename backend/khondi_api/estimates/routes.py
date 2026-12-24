@@ -5,6 +5,7 @@ from typing import Annotated
 from zoneinfo import ZoneInfo
 
 from anthropic import AsyncAnthropic
+from anyio import CancelScope
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from openai import AsyncOpenAI
@@ -121,8 +122,10 @@ async def estimate_budget(
                 try:
                     await asyncio.shield(settlement)
                 except asyncio.CancelledError:
-                    # Keep the engine alive until the transaction has committed.
-                    await settlement
+                    # Starlette's cancelled AnyIO scope can interrupt every subsequent
+                    # await. Keep the engine alive until the transaction has committed.
+                    with CancelScope(shield=True):
+                        await settlement
                     raise
     except (SQLAlchemyError, OSError, TimeoutError):
         raise EstimateError(
@@ -132,4 +135,5 @@ async def estimate_budget(
             reason="unavailable",
         ) from None
     finally:
-        await engine.dispose()
+        with CancelScope(shield=True):
+            await engine.dispose()

@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID
 
+from anyio import CancelScope
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
@@ -30,8 +31,9 @@ async def in_flight(engine: AsyncEngine, subject: str) -> AsyncIterator[None]:
         release = text(
             "DELETE FROM estimate_inflight WHERE subject = :subject AND started_at = :lease"
         )
-        async with engine.begin() as conn:
-            await conn.execute(release, {"subject": subject, "lease": lease})
+        with CancelScope(shield=True):
+            async with engine.begin() as conn:
+                await conn.execute(release, {"subject": subject, "lease": lease})
 
 
 async def count_request(engine: AsyncEngine, subject: str, day: date, limit: int) -> None:
