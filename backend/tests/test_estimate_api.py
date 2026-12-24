@@ -10,13 +10,22 @@ from zoneinfo import ZoneInfo
 
 import jwt
 import pytest
+import uvicorn
 from alembic import command
 from anthropic import AsyncAnthropic
 from conftest import LogLines, admin, fetch_value
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from fastapi.testclient import TestClient
-from httpx import ASGITransport, AsyncClient, MockTransport, ReadTimeout, Request, Response
+from httpx import (
+    ASGITransport,
+    AsyncClient,
+    ConnectError,
+    MockTransport,
+    ReadTimeout,
+    Request,
+    Response,
+)
 from openai import AsyncOpenAI
 from sqlalchemy.ext.asyncio import AsyncEngine
 from test_anthropic_estimates import MODEL, synthetic_message
@@ -105,6 +114,9 @@ def database(fresh_database: str, monkeypatch: pytest.MonkeyPatch, configured: N
     [
         ("0.026999", "no_capacity", 503, 0, 0),
         ("0.027", "retry", 502, 14100, 2),
+        ("0.027", "server_error", 503, 27000, 2),
+        ("0.027", "connection", 503, 27000, 2),
+        ("0.027", "overloaded", 503, 27000, 2),
         ("0.027", "timeout", 503, 13500, 1),
         ("0.027", "second_timeout", 503, 14100, 2),
         ("0.027", "over_ceiling", 503, 0, 0),
@@ -133,6 +145,10 @@ def test_live_adapter_keeps_api_reservation_across_service_retry(
 
     def synthetic(request: Request) -> Response:
         wire.append(request)
+        if scenario == "connection":
+            raise ConnectError("synthetic connection failure", request=request)
+        if scenario in {"server_error", "overloaded"}:
+            return Response(529 if scenario == "overloaded" else 500, json={"type": "error"})
         if scenario == "timeout" or (scenario == "second_timeout" and len(wire) == 2):
             raise ReadTimeout("synthetic timeout", request=request)
         if scenario == "retry" and len(wire) == 1:
@@ -168,6 +184,102 @@ def test_live_adapter_keeps_api_reservation_across_service_retry(
     assert (
         asyncio.run(fetch_value(database, "SELECT reserved_microdollars FROM estimate_spend")) == 0
     )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("vendor", ["openai", "anthropic"])
+@pytest.mark.parametrize("retry", [False, True])
+@pytest.mark.parametrize("disconnect", [False, True])
+def test_interrupted_adapter_settles(
+    database: str,
+    private_key: rsa.RSAPrivateKey,
+    monkeypatch: pytest.MonkeyPatch,
+    vendor: str,
+    retry: bool,
+    disconnect: bool,
+) -> None:
+    monkeypatch.setenv("ESTIMATE_PROVIDER", vendor)
+    monkeypatch.setenv("ESTIMATE_MODEL", OPENAI_MODEL if vendor == "openai" else MODEL)
+    monkeypatch.setenv("ESTIMATE_PRICE_INPUT_PER_MTOK_USD", "1")
+    monkeypatch.setenv("ESTIMATE_PRICE_OUTPUT_PER_MTOK_USD", "1")
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    calls = 0
+
+    async def synthetic(request: Request) -> Response:
+        nonlocal calls
+        calls += 1
+        if retry and calls == 1:
+            payload = (
+                synthetic_response("{")
+                if vendor == "openai"
+                else synthetic_message("{", "end_turn")
+            )
+            return Response(200, json=payload)
+        entered.set()
+        await release.wait()
+        raise ReadTimeout("no usage after disconnect", request=request)
+
+    def client_factory() -> AsyncAnthropic | AsyncOpenAI:
+        client_type = AsyncOpenAI if vendor == "openai" else AsyncAnthropic
+        return client_type(
+            api_key="synthetic", http_client=AsyncClient(transport=MockTransport(synthetic))
+        )
+
+    monkeypatch.setattr(f"khondi_api.main.make_{vendor}_client", client_factory)
+
+    async def exercise() -> None:
+        async with app.router.lifespan_context(app):
+            if disconnect:
+                # Closing a real socket does not cancel the server's provider coroutine.
+                with socket.socket() as listener:
+                    listener.bind(("127.0.0.1", 0))
+                    server = uvicorn.Server(
+                        uvicorn.Config(app, lifespan="off", log_config=None, ws="none")
+                    )
+                    running = asyncio.create_task(server.serve(sockets=[listener]))
+                    try:
+                        while not server.started:
+                            if running.done():
+                                await running
+                                raise AssertionError("server did not start")
+                            await asyncio.sleep(0.01)
+                        _, writer = await asyncio.open_connection(*listener.getsockname())
+                        body = json.dumps(trip()).encode()
+                        token = bearer(private_key)["Authorization"]
+                        headers = (
+                            f"POST {PATH} HTTP/1.1\r\nHost: localhost\r\nAuthorization: {token}\r\n"
+                            f"Content-Type: application/json\r\nContent-Length: {len(body)}\r\n\r\n"
+                        )
+                        try:
+                            writer.write(headers.encode() + body)
+                            await writer.drain()
+                            await entered.wait()
+                        finally:
+                            writer.close()
+                            await writer.wait_closed()
+                    finally:
+                        release.set()
+                        server.should_exit = True
+                        await running
+            else:
+                async with AsyncClient(
+                    transport=ASGITransport(app=app), base_url="http://test"
+                ) as client:
+                    task = asyncio.create_task(
+                        client.post(PATH, json=trip(), headers=bearer(private_key))
+                    )
+                    await entered.wait()
+                    task.cancel()
+                    with pytest.raises(asyncio.CancelledError):
+                        await task
+        assert calls == 1 + int(retry)
+        spent = await fetch_value(database, "SELECT spent_microdollars FROM estimate_spend")
+        assert spent == (14100 if retry else 13500)
+        assert await fetch_value(database, "SELECT reserved_microdollars FROM estimate_spend") == 0
+        assert await fetch_value(database, "SELECT count(*) FROM estimate_inflight") == 0
+
+    asyncio.run(asyncio.wait_for(exercise(), timeout=15))
 
 
 class CountingProvider:
