@@ -109,18 +109,28 @@ class DetailClaim:
             429, "limit_reached", "Two details are already running.", reason="in_flight"
         )
 
-    async def release(self) -> None:
+    async def release(self, *, unstarted: bool = False) -> None:
         if self._held is None:
             return
         lease, slot, started = self._held
+        key = {"report": self.report_id, "option": self.option_index, "lease": lease}
         with CancelScope(shield=True):
             async with self.engine.begin() as conn:
+                if unstarted:
+                    await conn.execute(
+                        text("""
+                            DELETE FROM anywhere_claim WHERE report_id = :report
+                            AND option_index = :option AND lease = :lease AND attempts = 1
+                        """),
+                        key,
+                    )
                 await conn.execute(
                     text("""
-                    UPDATE anywhere_claim SET lease = NULL, lease_expires_at = NULL
+                    UPDATE anywhere_claim SET lease = NULL, lease_expires_at = NULL,
+                        attempts = attempts - :undo_attempt
                     WHERE report_id = :report AND option_index = :option AND lease = :lease
                 """),
-                    {"report": self.report_id, "option": self.option_index, "lease": lease},
+                    {**key, "undo_attempt": int(unstarted)},
                 )
                 await conn.execute(
                     text("""

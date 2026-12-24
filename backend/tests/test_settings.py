@@ -37,7 +37,7 @@ def test_paid_provider_requires_model(
 
 
 @pytest.mark.parametrize(
-    ("vendor", "model"), [("anthropic", "claude-haiku-5-5"), ("openai", "gpt-6-luna")]
+    ("vendor", "model"), [("anthropic", "claude-sonnet-5-5"), ("openai", "gpt-6-luna")]
 )
 def test_paid_provider_cannot_run_with_unpriced_usage(
     monkeypatch: pytest.MonkeyPatch, vendor: str, model: str
@@ -50,6 +50,17 @@ def test_paid_provider_cannot_run_with_unpriced_usage(
     monkeypatch.setenv("ESTIMATE_PRICE_OUTPUT_PER_MTOK_USD", "1")
     with pytest.raises(ValidationError, match="ESTIMATE_PRICE"):
         Settings()  # type: ignore[call-arg]  # fields are supplied from the test environment
+
+
+def test_haiku_estimate_model_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, value in valid_environment().items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("ESTIMATE_PROVIDER", "anthropic")
+    monkeypatch.setenv("ESTIMATE_MODEL", "Claude-Haiku-5-5")
+    monkeypatch.setenv("ESTIMATE_PRICE_INPUT_PER_MTOK_USD", "1")
+    monkeypatch.setenv("ESTIMATE_PRICE_OUTPUT_PER_MTOK_USD", "1")
+    with pytest.raises(ValidationError, match="ESTIMATE_MODEL cannot be a Haiku model"):
+        Settings.model_validate({})
 
 
 def test_settings_missing_variable_names_it(monkeypatch: pytest.MonkeyPatch) -> None:

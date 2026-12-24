@@ -9,7 +9,7 @@ from anyio import CancelScope
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from openai import AsyncOpenAI
-from pydantic import ValidationError, field_validator
+from pydantic import BaseModel, ValidationError, field_validator
 from sqlalchemy.exc import SQLAlchemyError
 
 from khondi_api.auth import VerifiedAccount, verify_account
@@ -72,15 +72,34 @@ async def estimate_error(_request: Request, error: Exception) -> JSONResponse:
     return JSONResponse(status_code=error.status, content=error.body)
 
 
+def request_schema(model: type[BaseModel]) -> dict[str, object]:
+    return {
+        "requestBody": {
+            "required": True,
+            "content": {"application/json": {"schema": model.model_json_schema()}},
+        }
+    }
+
+
+async def parse_request[T: BaseModel](request: Request, model: type[T]) -> T:
+    try:
+        return model.model_validate_json(await request.body())
+    except ValidationError as error:
+        fields = []
+        for issue in error.errors(include_input=False, include_context=False):
+            loc = issue["loc"]
+            field = loc[0] if loc and loc[0] in model.model_fields else "body"
+            message = "Unknown field." if issue["type"] == "extra_forbidden" else issue["msg"]
+            fields.append({"field": field, "message": message})
+        raise EstimateError(
+            422, "invalid_input", "Check the trip details.", fields=fields
+        ) from None
+
+
 @router.post(
     "/v1/budget-estimates",
     response_model=BudgetEstimate,
-    openapi_extra={
-        "requestBody": {
-            "required": True,
-            "content": {"application/json": {"schema": EstimateRequest.model_json_schema()}},
-        }
-    },
+    openapi_extra=request_schema(EstimateRequest),
 )
 async def estimate_budget(
     request: Request,
@@ -89,19 +108,7 @@ async def estimate_budget(
     provider: Annotated[EstimateProvider, Depends(get_provider)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> BudgetEstimate:
-    try:
-        trip = EstimateRequest.model_validate_json(await request.body())
-    except ValidationError as error:
-        fields = []
-        for issue in error.errors(include_input=False, include_context=False):
-            loc = issue["loc"]
-            field = loc[0] if loc and loc[0] in EstimateRequest.model_fields else "body"
-            message = "Unknown field." if issue["type"] == "extra_forbidden" else issue["msg"]
-            fields.append({"field": field, "message": message})
-        raise EstimateError(
-            422, "invalid_input", "Check the trip details.", fields=fields
-        ) from None
-
+    trip = await parse_request(request, EstimateRequest)
     engine = make_engine(settings.database_dsn)
     day = datetime.now(UTC).date()
     month = day.replace(day=1)

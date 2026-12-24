@@ -68,6 +68,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_paid_provider(self) -> Self:
+        if self.ESTIMATE_MODEL is not None and "haiku" in self.ESTIMATE_MODEL.casefold():
+            raise ValueError("ESTIMATE_MODEL cannot be a Haiku model")
         if self.ESTIMATE_PROVIDER != "fixture":
             if self.ESTIMATE_MODEL is None or not self.ESTIMATE_MODEL.strip():
                 raise ValueError(

@@ -1,0 +1,273 @@
+import asyncio
+import logging
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from datetime import date, datetime
+from decimal import Decimal
+from math import ceil, floor
+from time import perf_counter
+from typing import Annotated
+from uuid import uuid4
+
+from anyio import CancelScope
+from fastapi import APIRouter, Depends, Request, Response
+from openai import AsyncOpenAI
+from pydantic import BaseModel, SecretStr
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from khondi_api.auth import VerifiedAccount, verify_session
+from khondi_api.db import make_engine
+from khondi_api.estimates.anywhere import AnywhereList, AnywhereReport, DetailSelection
+from khondi_api.estimates.anywhere_provider import (
+    DETAIL,
+    INPUT_CEILING,
+    LIST,
+    Prompt,
+    Result,
+    fixture_detail,
+    fixture_list,
+)
+from khondi_api.estimates.attempt import EstimateError
+from khondi_api.estimates.claims import DetailClaim, report_time
+from khondi_api.estimates.limits import count_request, in_flight, reserve, settle
+from khondi_api.estimates.report_token import ReportState, sign_report, verify_report
+from khondi_api.estimates.routes import EstimateRequest, parse_request, request_schema
+from khondi_api.estimates.schemas import ProviderFailure, ProviderOption
+from khondi_api.estimates.service import BudgetOption, budget_option
+from khondi_api.settings import Settings, get_settings
+
+router = APIRouter()
+logger = logging.getLogger(__name__)
+
+
+class IssuedAnywhereReport(AnywhereReport):
+    report_token: str
+    expires_at: datetime
+
+
+def unavailable(reason: str = "unavailable") -> EstimateError:
+    return EstimateError(
+        503, "provider_unavailable", "Anywhere estimates are unavailable.", reason=reason
+    )
+
+
+def cost(input_tokens: int, output_tokens: int) -> int:
+    return ceil(Decimal("0.10") * input_tokens + Decimal("0.50") * output_tokens)
+
+
+async def complete_transaction(operation: Coroutine[None, None, None]) -> None:
+    # A cancelled request still needs the transaction outcome before cleaning up the engine.
+    task = asyncio.create_task(operation)
+    interrupted = None
+    with CancelScope(shield=True):
+        while not task.done():
+            try:
+                await asyncio.shield(task)
+            except asyncio.CancelledError as error:
+                interrupted = error
+        task.result()
+    if interrupted is not None:
+        raise interrupted
+
+
+@dataclass(frozen=True)
+class AnywhereSession:
+    engine: AsyncEngine
+    subject: str
+    key: SecretStr
+    client: AsyncOpenAI | None
+    cap: int
+    started: float
+
+    async def generate[T: BaseModel, U](
+        self,
+        prompt: Prompt[T],
+        content: str,
+        day: date,
+        fixture: Callable[[], Awaitable[Result[T]]],
+        accept: Callable[[T], U],
+        *,
+        claim: DetailClaim | None = None,
+    ) -> U:
+        loop = asyncio.get_running_loop()
+        deadline = self.started + prompt.seconds
+        month = day.replace(day=1)
+        maximum = cost(INPUT_CEILING, prompt.output_ceiling) if self.client is not None else 0
+        incomplete = EstimateError(
+            502, "estimate_incomplete", "An estimate could not be completed."
+        )
+        failure = incomplete
+        for index in range(2):
+            cutoff = deadline - (prompt.retry_minimum if index else 0)
+            if loop.time() > cutoff:
+                raise failure if index else unavailable("timeout")
+            identifier = uuid4()
+            charged = 0
+            admitted = False
+            provider_started = False
+
+            async def admit() -> None:
+                nonlocal admitted
+                if claim is None:
+                    await reserve(self.engine, month, identifier, maximum, self.cap)
+                else:
+                    await claim.reserve(month, identifier, maximum, self.cap)
+                admitted = True
+
+            try:
+                await complete_transaction(admit())
+                if loop.time() > cutoff:
+                    raise failure if index else unavailable("timeout")
+                charged = maximum
+                provider_started = True
+                started = perf_counter()
+                try:
+                    async with asyncio.timeout_at(deadline):
+                        result = (
+                            await fixture()
+                            if self.client is None
+                            else await prompt.complete(self.client, content, started)
+                        )
+                except TimeoutError:
+                    raise unavailable("timeout") from None
+                finally:
+                    logger.info(
+                        "anywhere.provider",
+                        extra={
+                            "prompt_version": prompt.version,
+                            "provider_ms": round((perf_counter() - started) * 1000, 1),
+                        },
+                    )
+                usage = result.usage if isinstance(result, ProviderFailure) else result[1]
+                if usage is not None and self.client is not None:
+                    charged = cost(usage.input_tokens, usage.output_tokens)
+            finally:
+                if admitted:
+                    try:
+                        await complete_transaction(settle(self.engine, month, identifier, charged))
+                    finally:
+                        if claim is not None and not provider_started:
+                            await complete_transaction(claim.release(unstarted=True))
+            if isinstance(result, ProviderFailure):
+                if result.kind == "invalid_output":
+                    continue
+                failure = unavailable(result.kind)
+                if result.retryable and index == 0:
+                    continue
+                raise failure
+            try:
+                return accept(result[0])
+            except ValueError:
+                continue
+        raise incomplete
+
+
+@asynccontextmanager
+async def session(
+    request: Request,
+    settings: Settings,
+    account: VerifiedAccount,
+    started: float,
+) -> AsyncIterator[AnywhereSession]:
+    key = settings.REPORT_SIGNING_KEY
+    if key is None or settings.ESTIMATE_PROVIDER == "anthropic":
+        raise unavailable()
+    client = None
+    if settings.ESTIMATE_PROVIDER == "openai":
+        client = request.app.state.estimate_client
+        assert isinstance(client, AsyncOpenAI)
+    engine = make_engine(settings.database_dsn)
+    try:
+        yield AnywhereSession(
+            engine,
+            account.subject,
+            key,
+            client,
+            floor(settings.ESTIMATE_MONTHLY_CAP_USD * 1_000_000),
+            started,
+        )
+    except (SQLAlchemyError, OSError):
+        raise unavailable() from None
+    finally:
+        await complete_transaction(engine.dispose())
+
+
+@router.post(
+    "/v1/anywhere-reports",
+    response_model=IssuedAnywhereReport,
+    openapi_extra=request_schema(EstimateRequest),
+)
+async def create_report(
+    request: Request,
+    response: Response,
+    account: Annotated[VerifiedAccount, Depends(verify_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> IssuedAnywhereReport:
+    started = asyncio.get_running_loop().time()
+    async with session(request, settings, account, started) as work:
+        trip = await parse_request(request, EstimateRequest)
+        if trip.destination is not None:
+            raise EstimateError(422, "invalid_input", "Leave the destination blank for Anywhere.")
+        content = LIST.input(trip)
+        day = (await report_time(work.engine)).date()
+        report_id = uuid4()
+
+        def accept(listing: AnywhereList) -> tuple[AnywhereReport, AnywhereList]:
+            return listing.report(report_id, trip.budget_usd * 100), listing
+
+        async with in_flight(work.engine, account.subject):
+            await count_request(work.engine, account.subject, day, settings.ESTIMATE_DAILY_LIMIT)
+            report, listing = await work.generate(
+                LIST, content, day, lambda: fixture_list(trip), accept
+            )
+            now = await report_time(work.engine)
+            state = ReportState.from_list(report, listing, trip, now)
+            response.headers["Cache-Control"] = "no-store"
+            return IssuedAnywhereReport(
+                **report.model_dump(),
+                expires_at=state.expires_at,
+                report_token=sign_report(state, account.subject, work.key),
+            )
+
+
+@router.post(
+    "/v1/anywhere-details",
+    response_model=BudgetOption,
+    openapi_extra=request_schema(DetailSelection),
+)
+async def create_detail(
+    request: Request,
+    response: Response,
+    account: Annotated[VerifiedAccount, Depends(verify_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> BudgetOption:
+    started = asyncio.get_running_loop().time()
+    async with session(request, settings, account, started) as work:
+        selection = await parse_request(request, DetailSelection)
+        now = await report_time(work.engine)
+        state = verify_report(selection.report_token, account.subject, work.key, now)
+        option = state.options[selection.option_index]
+        content = DETAIL.input(state.trip, option)
+        claim = DetailClaim(
+            work.engine, account.subject, state.report_id, option.option_index, state.expires_at
+        )
+
+        def accept(detail: ProviderOption) -> BudgetOption:
+            option.check_detail(detail)
+            return budget_option(detail, state.trip.budget_usd * 100, now)
+
+        try:
+            detail = await work.generate(
+                DETAIL,
+                content,
+                now.date(),
+                lambda: fixture_detail(state.trip, option),
+                accept,
+                claim=claim,
+            )
+        finally:
+            await complete_transaction(claim.release())
+        response.headers["Cache-Control"] = "no-store"
+        return detail

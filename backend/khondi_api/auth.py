@@ -24,10 +24,9 @@ class SessionClaims(BaseModel):
     sts: Literal["active"] | None = None
 
 
-async def verify_account(
+async def verify_session(
     request: Request,
     settings: Annotated[Settings, Depends(get_settings)],
-    attempt: Annotated[Attempt, Depends(track_attempt)],
 ) -> VerifiedAccount:
     key = settings.CLERK_JWT_KEY
     if not key or not settings.CLERK_AUTHORIZED_PARTIES:
@@ -49,9 +48,18 @@ async def verify_account(
         str(party).removesuffix("/") for party in settings.CLERK_AUTHORIZED_PARTIES
     }:
         raise denied
+    return VerifiedAccount(claims.sub)
+
+
+async def verify_account(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+    attempt: Annotated[Attempt, Depends(track_attempt)],
+) -> VerifiedAccount:
+    account = await verify_session(request, settings)
     hash_key = settings.ACCOUNT_LOG_HASH_KEY
     if hash_key:
         attempt.account = hmac.digest(
-            hash_key.get_secret_value().encode(), claims.sub.encode(), "sha256"
+            hash_key.get_secret_value().encode(), account.subject.encode(), "sha256"
         ).hex()
-    return VerifiedAccount(claims.sub)
+    return account

@@ -67,7 +67,7 @@ class AnywhereOption(AnywherePrice):
 class DetailSelection(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    report_id: UUID
+    report_token: str = Field(strict=True)
     option_index: int = Field(strict=True, ge=0, lt=5)
 
 
