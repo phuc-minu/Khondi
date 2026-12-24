@@ -55,6 +55,10 @@ def bearer(key: rsa.RSAPrivateKey, subject: str = SUBJECT) -> dict[str, str]:
     return {"Authorization": f"Bearer {jwt.encode(claims(subject), key, algorithm='RS256')}"}
 
 
+# Far enough ahead that the date can never match a log timestamp's UTC date.
+DISTANT = 10
+
+
 def trip(start_in: int = 1, nights: int = 3, **overrides: object) -> dict[str, object]:
     start = datetime.now(ZoneInfo("America/Chicago")).date() + timedelta(days=start_in)
     return {
@@ -306,7 +310,9 @@ def test_fixture_totals_and_telemetry(
     header = bearer(private_key)
     with TestClient(app) as client:
         for budget, status in [(2500, "over"), (3000, "on"), (3500, "under")]:
-            response = client.post(PATH, json=trip(budget_usd=budget), headers=header)
+            response = client.post(
+                PATH, json=trip(start_in=DISTANT, budget_usd=budget), headers=header
+            )
             assert response.status_code == 200, response.text
             body = response.json()
             assert UUID(body["estimate_id"]).version == 4
@@ -339,7 +345,7 @@ def test_fixture_totals_and_telemetry(
     assert latest["cost_microdollars"] == 0
     assert "latency_ms" in latest and latest["trace_id"]
     serialized = json.dumps(latest)
-    for private in (SUBJECT, ORIGIN, header["Authorization"], str(trip()["start_date"])):
+    for private in (SUBJECT, ORIGIN, header["Authorization"], str(trip(start_in=DISTANT)["start_date"])):
         assert private not in serialized
     assert not ({"body", "response", "budget", "adults", "children"} & latest.keys())
 
