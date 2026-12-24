@@ -1,20 +1,26 @@
-# Khondi Azure Bicep
+# Khondi Azure launch draft
 
-Initial single-environment Azure baseline.
+Local files only. The owner authorized writing Bicep, with no deployment. This draft uses West US 3 (Phoenix) and $35/$50/$75 alerts from the launch estimate, replacing the original West US 2 and $100 assumptions. Review these changes against ADR-0001 before any cloud action. Use a new dedicated resource group with USD billing. Never run these templates in complete mode.
 
-Target:
-- Resource group: rg-khondi
-- Region: West US 2
-- Budget alert: $100/month
-- Services: ACR, Container Apps, web, API, PostgreSQL Flexible Server, Key Vault, Log Analytics/Application Insights
-- Excluded initially: Redis and worker
+## Local checks
 
-The template is parameterized for image references and secrets. Never commit database passwords, connection strings, tokens, or the real GitHub token. The parameter file contains placeholders and is not deployable until protected values and immutable image references are supplied.
+From this folder, with standalone Bicep installed, run in PowerShell:
 
-Validation:
+```powershell
+Get-ChildItem *.bicep | ForEach-Object {
+  bicep build $_.FullName --stdout > $null
+  if ($LASTEXITCODE) { throw $_.Name }
+}
+```
 
-az bicep build --file infra/azure/main.bicep
+Use only synthetic values for a local build-params check. The compiled parameter output contains plaintext inputs. Never save it, print it, or commit it. The password parameter in the ARM template is secure.
 
-az deployment group what-if --resource-group rg-khondi --template-file infra/azure/main.bicep --parameters infra/azure/single.bicepparam --parameters postgresAdminPassword='<secret>' databaseUrl='<secret>'
+## Future sequence requiring separate owner approval
 
-The what-if command is review-only. Do not run az deployment group create until the IaC PR is reviewed and explicit deployment approval is recorded.
+1. Review a resource group what-if, subscription, permissions and costs. Foundation inputs in single.bicepparam read KHONDI_SUFFIX (4–10 lowercase letters or digits), KHONDI_PG_ADMIN_PASSWORD, KHONDI_BUDGET_START (first of initial month at midnight UTC) and KHONDI_ALERT_EMAIL. Keep the start date stable. The main template provisions ACR Basic, a consumption environment, Key Vault, PostgreSQL 16 B1ms with 32 GB and seven-day local backups, workspace, Application Insights and actual-cost alerts. Budget alerts do not stop spending. Expect roughly $40/month at light load, before AI, registrar renewal and tax. Application Insights still needs telemetry integration.
+2. PostgreSQL starts with no allowed callers. Review current outbound IPs before adding individual entries to allowedIps. Do not allow all Azure services. Outbound addresses can change. Review stale rules explicitly because incremental updates will not delete them. Establish TLS-verified access and separate least-privilege application and migration roles in the khondi database. Never give the apps admin credentials.
+3. Publish immutable khondi-api and khondi-web images to the registry. Pass the bare 64-character digest hex strings to workloads.bicep, plus registry, vault and environmentName from the foundation outputs and the same location. Prepopulate the vault through a protected channel. Keys are migrations-database-url for the job, database-url, clerk-jwt-key, account-log-hash-key and openai-api-key for the API, and clerk-publishable-key and clerk-secret-key for the web app. Each identity has registry pull and read access to only its named secrets. Allow time for RBAC propagation.
+4. The migration stage defines a manual job. It never starts it. Separately authorize a backup, migration execution and schema verification before choosing serve. Use an API image with optional Redis support. With diagnostics off and REDIS_URL absent or empty, readiness checks PostgreSQL alone. A configured Redis endpoint must pass readiness. Queue diagnostics and the worker still require Redis. The local Compose stack retains both services. No Redis or worker is provisioned here. Both apps accept dev as their only hosted environment value. Complete a production settings review, verify Clerk domains and current AI prices and explicitly approve live usage before serving. The $20 AI setting is independent of Azure alerts.
+5. Serve starts one warm replica per service and uses internal HTTPS for the API. Verify readiness and sign-in. Keep domainStage at default until DNS is ready. Use the ingressIp, hostname and verification outputs at the existing DNS provider. The optional dns.bicep manages apex A, www CNAME and asuid/asuid.www TXT in an existing Azure DNS zone. Review and back up all four record sets before use because it replaces their contents. No registrar transfer or nameserver change is included.
+6. After propagation choose verify to register both names, then request free managed certificates with certificates.bicep using the same environmentName, domain and location. Keep DigiCert validation reachable and check CAA. After issuance choose tls in workloads and retain it for subsequent updates. Verify both HTTPS names, renewal eligibility and HTTP redirects. Both hosts serve the app. A canonical www redirect would require a separate app change.
+7. Verify logs contain no sensitive values, test recovery and measure the five-card latency. For rollback restore the last working image digests and domain settings, then prior DNS records if needed. Check schema compatibility first. Restore databases to a separate server for verification. Resource removal, DNS edits and data restoration require their own approval.

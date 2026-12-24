@@ -79,7 +79,8 @@ async def healthz() -> dict[str, str]:
 async def load_settings() -> None:
     settings = get_settings()
     settings.database_dsn
-    settings.redis_dsn
+    if settings.REDIS_URL is not None:
+        settings.redis_dsn
     if settings.ESTIMATE_PROVIDER == "anthropic":
         app.state.estimate_client = make_anthropic_client()
     elif settings.ESTIMATE_PROVIDER == "openai":
@@ -135,10 +136,10 @@ async def check_redis() -> None:
 
 @app.get("/readyz")
 async def readyz(response: Response) -> dict[str, object]:
-    checks = await asyncio.gather(
-        dependency_check("postgres", check_postgres),
-        dependency_check("redis", check_redis),
-    )
+    probes = [dependency_check("postgres", check_postgres)]
+    if get_settings().REDIS_URL is not None:
+        probes.append(dependency_check("redis", check_redis))
+    checks = await asyncio.gather(*probes)
     failed = [name for name, ok in checks if not ok]
     if failed:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
