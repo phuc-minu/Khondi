@@ -2,6 +2,7 @@
 
 - Status: Proposed v2 (v1 plus review fixes: `/` in the middleware scope, atomic spend reservation, site-wide cookie copy). Needs the Product Owner's Gate 1 approval of this exact version (#95).
 - Date: 2026-11-29
+- Amendment 1 (proposed; approved only if its spec PR merges): [T0033 spec v2](../tasks/T0033-fast-options/07-spec-v2.md) changes §3, §5, §6, §7 and §8.
 - Scope: epic #94 and its children #93, #95–#99
 - Builds on: [khondi-architecture.md](khondi-architecture.md) (model-agnostic `LLMProvider` port, deterministic verifier), [ADR-0001](ADR-0001-azure-dev-prod.md) (internal API, Key Vault), T0002–T0008 (FastAPI, PostgreSQL, Redis, OpenTelemetry, stack tests), T0010–T0019 (public website)
 
