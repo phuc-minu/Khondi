@@ -49,6 +49,13 @@ def test_trip_and_prompt() -> None:
     assert output_schema() == ProviderEstimate.model_json_schema()
 
 
+def test_price_before_comparing_with_budget() -> None:
+    assert "Never use the budget as a price target" in SYSTEM_PROMPT
+    assert "Write the one-sentence summary last" in SYSTEM_PROMPT
+    assert "without changing prices" in SYSTEM_PROMPT
+    assert "five cheapest" in SYSTEM_PROMPT
+
+
 @pytest.mark.parametrize("destination", ["LA", "日本", "🌍" * 80])
 def test_trimmed_destination_boundaries(destination: str) -> None:
     assert (
@@ -225,7 +232,7 @@ def test_fixture_result_and_telemetry(
     (line,) = log_lines()
     attributes = {
         "model": "fixture",
-        "prompt_version": "estimate-v3",
+        "prompt_version": "estimate-v4",
         "outcome": outcome,
         "input_tokens": result.usage.input_tokens if result.usage else 0,
         "output_tokens": result.usage.output_tokens if result.usage else 0,
