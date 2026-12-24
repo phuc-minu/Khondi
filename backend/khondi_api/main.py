@@ -21,7 +21,7 @@ from khondi_api.estimates import anywhere_routes
 from khondi_api.estimates import routes as estimate_routes
 from khondi_api.estimates.anthropic import make_anthropic_client
 from khondi_api.estimates.attempt import EstimateError
-from khondi_api.estimates.openai import make_openai_client
+from khondi_api.estimates.openai import make_openai_client, prepare_openai_responses
 from khondi_api.settings import get_settings
 from khondi_api.telemetry import setup_telemetry
 
@@ -86,7 +86,9 @@ async def load_settings() -> None:
     if settings.ESTIMATE_PROVIDER == "anthropic":
         app.state.estimate_client = make_anthropic_client()
     elif settings.ESTIMATE_PROVIDER == "openai":
-        app.state.estimate_client = make_openai_client()
+        client = make_openai_client()
+        prepare_openai_responses(client)
+        app.state.estimate_client = client
 
 
 @app.on_event("shutdown")

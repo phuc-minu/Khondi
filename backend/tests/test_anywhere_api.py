@@ -50,16 +50,13 @@ def use_openai(
     monkeypatch.setenv("ESTIMATE_PRICE_OUTPUT_PER_MTOK_USD", "1")
     monkeypatch.setenv("ESTIMATE_MONTHLY_CAP_USD", cap)
 
-    def make_mock_client() -> AsyncOpenAI:
-        client = AsyncOpenAI(
+    monkeypatch.setattr(
+        "khondi_api.main.make_openai_client",
+        lambda: AsyncOpenAI(
             api_key="synthetic",
             http_client=httpx.AsyncClient(transport=httpx.MockTransport(handle)),
-        )
-        # Load the SDK's lazy Responses resource during test setup, outside the API deadline.
-        _ = client.responses.with_raw_response
-        return client
-
-    monkeypatch.setattr("khondi_api.main.make_openai_client", make_mock_client)
+        ),
+    )
 
 
 def value(database: str, statement: str) -> object:

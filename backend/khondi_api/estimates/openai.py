@@ -61,6 +61,11 @@ def make_openai_client() -> AsyncOpenAI:
     return AsyncOpenAI(base_url="https://api.openai.com/v1", timeout=20, max_retries=0)
 
 
+def prepare_openai_responses(client: AsyncOpenAI) -> None:
+    # Load the SDK's lazy resource before the first estimate's deadline starts.
+    _ = client.responses.with_raw_response
+
+
 class OpenAIEstimateProvider:
     """One wire attempt per call. The service owns retries and settlement."""
 
