@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   budgetError, estimateRequest, fieldErrors, unavailable, upstreamAnswer,
   type BudgetError, type BudgetEstimate,
@@ -13,15 +13,17 @@ import styles from "./BudgetPlanner.module.css";
 
 const fields = {
   origin: { label: "Leaving from (U.S. city or airport)", type: "text", initial: "" },
+  destination: { label: "Destination", hint: "A city, region or country", type: "text", initial: "" },
   start_date: { label: "Start date", type: "date", initial: "" },
   end_date: { label: "End date", type: "date", initial: "" },
   adults: { label: "Adults", type: "number", initial: "2" },
   children: { label: "Children", type: "number", initial: "0" },
   budget_usd: { label: "Your total budget (USD)", type: "number", initial: "" },
 } as const;
-const fieldNames = ["origin", "start_date", "end_date", "adults", "children", "budget_usd"] as const;
+const fieldNames = ["origin", "destination", "start_date", "end_date", "adults", "children", "budget_usd"] as const;
 
 function EstimateDetails({ estimate }: { estimate: BudgetEstimate }) {
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const difference = formatUsdCents(Math.abs(estimate.difference_cents));
   return (
     <>
@@ -29,13 +31,35 @@ function EstimateDetails({ estimate }: { estimate: BudgetEstimate }) {
         <caption>Estimated trip costs</caption>
         <thead><tr><th scope="col">Category</th><th scope="col">Amount</th><th scope="col">Basis</th></tr></thead>
         <tbody>
-          {estimate.lines.map((line) => (
-            <tr key={line.category}>
-              <th scope="row">{line.category}</th>
-              <td>{formatUsdCents(line.amount_cents)}</td>
-              <td>{line.basis}</td>
-            </tr>
-          ))}
+          {estimate.lines.map((line, index) => {
+            const id = `budget-breakdown-${index}`;
+            const open = Boolean(expanded[line.category]);
+            return (
+              <Fragment key={line.category}>
+                <tr>
+                  <th scope="row">{line.category}</th>
+                  <td>{formatUsdCents(line.amount_cents)}</td>
+                  <td>
+                    {line.basis}
+                    <button type="button" className={styles.disclosure} aria-label={`Breakdown for ${line.category}`}
+                      aria-controls={id} aria-expanded={open}
+                      onClick={() => setExpanded({ ...expanded, [line.category]: !open })}>
+                      Breakdown
+                    </button>
+                  </td>
+                </tr>
+                <tr id={id} hidden={!open}>
+                  <td colSpan={3} className={styles.breakdown}>
+                    <p>{line.explanation}</p>
+                    <h3>Illustrative breakdown</h3>
+                    <ul>{line.breakdown.map((item, itemIndex) => (
+                      <li key={itemIndex}>{item.label} <strong>{formatUsdCents(item.amount_cents)}</strong></li>
+                    ))}</ul>
+                  </td>
+                </tr>
+              </Fragment>
+            );
+          })}
         </tbody>
         <tfoot>
           <tr><th scope="row">Estimated trip total</th><td>{formatUsdCents(estimate.total_cents)}</td><td>{estimate.label}</td></tr>
@@ -69,7 +93,8 @@ function failureMessage(error: BudgetError) {
 
 export function BudgetPlanner(): React.ReactElement {
   const [values, setValues] = useState<Record<(typeof fieldNames)[number], string>>({
-    origin: fields.origin.initial, start_date: fields.start_date.initial, end_date: fields.end_date.initial,
+    origin: fields.origin.initial, destination: fields.destination.initial,
+    start_date: fields.start_date.initial, end_date: fields.end_date.initial,
     adults: fields.adults.initial, children: fields.children.initial, budget_usd: fields.budget_usd.initial,
   });
   const [pending, setPending] = useState(false);
@@ -93,7 +118,7 @@ export function BudgetPlanner(): React.ReactElement {
     event.preventDefault();
     if (pending) return;
     const trip = estimateRequest().safeParse({
-      ...values, destination: "new-orleans", adults: Number(values.adults),
+      ...values, adults: Number(values.adults),
       children: values.children === "" ? NaN : Number(values.children), budget_usd: Number(values.budget_usd),
     });
     if (!trip.success) {
@@ -124,7 +149,6 @@ export function BudgetPlanner(): React.ReactElement {
       <div className={shared.starter}>
         <p className="visually-hidden" role="status">{pending ? "Getting your estimate…" : ""}</p>
         <form hidden={Boolean(result)} aria-busy={pending} noValidate autoComplete="off" onSubmit={submit}>
-          <p>Destination: New Orleans, Louisiana</p>
           {error && <p ref={notice} tabIndex={-1} role="alert" className={shared.error}>
             {failureMessage(error)}
             {error.code === "invalid_input" && <span className="visually-hidden">
@@ -177,10 +201,13 @@ function InputField({ id, field, message, value, inputRef, onChange }: {
   inputRef: React.Ref<HTMLInputElement> | undefined;
   onChange: (value: string) => void;
 }) {
+  const hint = "hint" in field ? field.hint : undefined;
+  const description = [hint && `${id}-hint`, message && `${id}-error`].filter(Boolean).join(" ");
   return <>
     <label htmlFor={id}>{field.label}</label>
+    {hint && <p id={`${id}-hint`} className={styles.hint}>{hint}</p>}
     <input id={id} ref={inputRef} type={field.type} value={value} required onChange={(event) => onChange(event.target.value)}
-      aria-invalid={message ? true : undefined} aria-describedby={message ? `${id}-error` : undefined} />
+      aria-invalid={message ? true : undefined} aria-describedby={description || undefined} />
     {message && <p id={`${id}-error`} className={shared.error}>{message}</p>}
   </>;
 }

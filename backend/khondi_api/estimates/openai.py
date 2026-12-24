@@ -1,4 +1,3 @@
-import json
 import logging
 from time import perf_counter
 from typing import Literal
@@ -18,7 +17,13 @@ from openai import (
 from openai.types.shared_params import Reasoning
 from opentelemetry import trace
 
-from khondi_api.estimates.prompt import PROMPT_VERSION, SYSTEM_PROMPT, output_schema, user_message
+from khondi_api.estimates.prompt import (
+    PROMPT_VERSION,
+    SYSTEM_PROMPT,
+    fixed_input_token_bound,
+    output_schema,
+    user_message,
+)
 from khondi_api.estimates.provider import parse_provider_output
 from khondi_api.estimates.schemas import (
     EstimateInput,
@@ -33,9 +38,7 @@ logger = logging.getLogger(__name__)
 tracer = trace.get_tracer(__name__)
 
 _SCHEMA = output_schema()
-_FIXED_INPUT_BYTES = len(SYSTEM_PROMPT.encode()) + len(json.dumps(_SCHEMA).encode())
-# Start with the Claude adapter's allowance until the paid report provides OpenAI peak usage.
-_FRAMING_TOKENS = 1024
+_FIXED_INPUT_BOUND = fixed_input_token_bound(_SCHEMA)
 _MAX_ATTEMPTS = 2
 _EFFORT_MODELS = frozenset({"gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.3-astra"})
 
@@ -91,7 +94,7 @@ class OpenAIEstimateProvider:
     async def _estimate(self, message: str, started: float) -> ProviderResult:
         if self._remaining == 0:
             return ProviderFailure(kind="invalid_output", usage=None)
-        if _FIXED_INPUT_BYTES + len(message.encode()) + _FRAMING_TOKENS > self._input_ceiling:
+        if _FIXED_INPUT_BOUND + len(message.encode()) > self._input_ceiling:
             return ProviderFailure(kind="unavailable", usage=None)
 
         attempts = self._remaining

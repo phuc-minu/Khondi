@@ -5,18 +5,32 @@ from math import ceil
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from khondi_api.estimates.attempt import Attempt, EstimateError
 from khondi_api.estimates.provider import EstimateProvider
-from khondi_api.estimates.schemas import Category, EstimateInput, ProviderFailure, ShortText
+from khondi_api.estimates.schemas import (
+    BreakdownLabel,
+    Category,
+    EstimateInput,
+    Explanation,
+    ProviderFailure,
+    ShortText,
+)
 from khondi_api.settings import Settings
+
+
+class BreakdownItem(BaseModel):
+    label: BreakdownLabel
+    amount_cents: int = Field(ge=0)
 
 
 class EstimateLine(BaseModel):
     category: Category
     amount_cents: int
     basis: ShortText
+    explanation: Explanation
+    breakdown: list[BreakdownItem] = Field(min_length=1, max_length=6)
 
 
 class BudgetEstimate(BaseModel):
@@ -87,11 +101,20 @@ async def generate(
             EstimateLine(
                 category=line.category,
                 basis=line.basis,
-                amount_cents=int(line.amount_usd.quantize(Decimal("0.01")) * 100),
+                amount_cents=int(line.amount_usd * 100),
+                explanation=line.explanation,
+                breakdown=[
+                    BreakdownItem(label=item.label, amount_cents=int(item.amount_usd * 100))
+                    for item in line.breakdown
+                ],
             )
             for line in estimate.lines
         ]
-        if max(line.amount_cents for line in lines) > 10 * budget:
+        if any(
+            line.amount_cents > 10 * budget
+            or sum(item.amount_cents for item in line.breakdown) != line.amount_cents
+            for line in lines
+        ):
             continue
         total = sum(line.amount_cents for line in lines)
         difference = budget - total

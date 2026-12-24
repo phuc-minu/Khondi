@@ -36,7 +36,7 @@ def test_authenticated_fixture_accounts_for_spend_and_rejects_denied_requests(
     dates = (start.isoformat(), (start + timedelta(days=3)).isoformat())
     trip = {
         "origin": origin,
-        "destination": "new-orleans",
+        "destination": "Lisbon",
         "start_date": dates[0],
         "end_date": dates[1],
         "adults": 2,

@@ -3,31 +3,86 @@
     {
       "category": "Flights",
       "amount_usd": 900,
-      "basis": "Round-trip economy for 2, including taxes and one carry-on each"
+      "basis": "Round-trip economy for 2, including taxes and one carry-on each",
+      "explanation": "The sample uses a round-trip economy fare per traveler and includes carrier taxes and a carry-on.",
+      "breakdown": [
+        {
+          "label": "2 round-trip economy seats at $450 each",
+          "amount_usd": 900
+        }
+      ]
     },
     {
       "category": "Lodging",
       "amount_usd": 1050,
-      "basis": "3 nights in one room, including taxes and fees"
+      "basis": "3 nights in one room, including taxes and fees",
+      "explanation": "The sample assumes two people share one room. It includes nightly room charges and taxes.",
+      "breakdown": [
+        {
+          "label": "3 nights at $320 per night",
+          "amount_usd": 960
+        },
+        {
+          "label": "Taxes and fees",
+          "amount_usd": 90
+        }
+      ]
     },
     {
       "category": "Food",
       "amount_usd": 450,
-      "basis": "Meals and tips for 2 people over 4 days"
+      "basis": "Meals and tips for 2 people over 4 days",
+      "explanation": "The allowance covers a mix of quick meals and sit-down meals, including tips.",
+      "breakdown": [
+        {
+          "label": "Breakfast and lunch",
+          "amount_usd": 180
+        },
+        {
+          "label": "Dinner and tips",
+          "amount_usd": 270
+        }
+      ]
     },
     {
       "category": "Activities",
       "amount_usd": 350,
-      "basis": "Tours, music venues and museum entry"
+      "basis": "A guided tour and attraction admission for 2",
+      "explanation": "The allowance covers one guided activity and a few paid admissions for both travelers.",
+      "breakdown": [
+        {
+          "label": "Guided tour for 2",
+          "amount_usd": 200
+        },
+        {
+          "label": "Attraction admissions for 2",
+          "amount_usd": 150
+        }
+      ]
     },
     {
       "category": "Local transport",
       "amount_usd": 250,
-      "basis": "Airport transfers, streetcar passes and occasional rideshares"
+      "basis": "Airport transfers, transit passes and occasional rideshares",
+      "explanation": "The sample combines shared airport transfers, transit and a few short rideshares.",
+      "breakdown": [
+        {
+          "label": "Airport transfers",
+          "amount_usd": 100
+        },
+        {
+          "label": "Transit passes",
+          "amount_usd": 60
+        },
+        {
+          "label": "Short rideshares",
+          "amount_usd": 90
+        }
+      ]
     }
   ],
   "assumptions": [
-    "Recorded sample for 2 adults over 4 days in New Orleans."
+    "Recorded sample for 2 adults over 4 days, independent of the requested destination."
   ],
   "not_included": [
     "Travel insurance",

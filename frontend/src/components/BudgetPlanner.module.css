@@ -5,6 +5,7 @@
 }
 
 .page h1 { margin: 0 0 var(--space-4); font-weight: 400; }
+.hint { margin: 0 0 var(--space-1); color: var(--color-text-muted); }
 .costs { width: 100%; table-layout: fixed; border-collapse: collapse; }
 .costs caption { text-align: start; margin-bottom: var(--space-2); }
 .costs th, .costs td {
@@ -16,3 +17,19 @@
 .costs thead th:first-child { width: 28%; }
 .costs thead th:nth-child(2) { width: 26%; }
 .costs tfoot { background: var(--color-surface-subtle); }
+.disclosure {
+  display: block;
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  margin-block-start: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-primary);
+  text-align: start;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+.costs .breakdown { background: var(--color-surface-subtle); }
+.breakdown p { margin-block: 0 var(--space-2); }
+.breakdown h3, .breakdown ul { margin-block: 0 var(--space-1); }

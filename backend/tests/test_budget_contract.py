@@ -132,7 +132,7 @@ def test_success_fixture_matches_the_fixture_provider() -> None:
     trip = EstimateInput.model_validate(
         {
             "origin": "SFO",
-            "destination": "new-orleans",
+            "destination": "Lisbon",
             "start_date": "2026-12-03",
             "end_date": "2026-12-06",
             "adults": 2,

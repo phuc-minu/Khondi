@@ -79,7 +79,7 @@ export function BudgetStarter({ prefill, children }: { prefill: PlanValues | nul
               <button type="button" className={`${buttons.button} ${buttons.secondary}`} onClick={() => setShowResults(false)}>Change my answers</button>
             </div>
             <a className={styles.sampleLink} href="/budget">Get an AI trip estimate</a>
-            <p className={styles.supporting}>Sign in if prompted, then enter your trip details for a New Orleans estimate.</p>
+            <p className={styles.supporting}>Sign in if prompted, then enter your trip details to get an estimate.</p>
           </>
         ) : (
           <>
