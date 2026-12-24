@@ -49,8 +49,8 @@ class Settings(BaseSettings):
     ESTIMATE_PRICE_OUTPUT_PER_MTOK_USD: Decimal = Field(
         default=Decimal(0), ge=0, allow_inf_nan=False
     )
-    ESTIMATE_MAX_INPUT_TOKENS: int = Field(default=4600, gt=0)
-    ESTIMATE_MAX_OUTPUT_TOKENS: int = Field(default=5000, gt=0)
+    ESTIMATE_MAX_INPUT_TOKENS: int = Field(default=5500, gt=0)
+    ESTIMATE_MAX_OUTPUT_TOKENS: int = Field(default=8000, gt=0)
 
     @model_validator(mode="after")
     def validate_paid_provider(self) -> Self:

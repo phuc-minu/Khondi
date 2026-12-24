@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   budgetError, estimateRequest, fieldErrors, unavailable, upstreamAnswer,
-  type BudgetError, type BudgetEstimate,
+  type BudgetError, type BudgetEstimate, type BudgetOption,
 } from "../lib/budget-estimate";
 import { formatUsdCents } from "../lib/money";
 import { LinkButton } from "./LinkButton";
@@ -13,7 +13,7 @@ import styles from "./BudgetPlanner.module.css";
 
 const fields = {
   origin: { label: "Leaving from (U.S. city or airport)", type: "text", initial: "" },
-  destination: { label: "Destination", hint: "A city, region or country", type: "text", initial: "" },
+  destination: { label: "Destination (optional)", hint: "Leave blank for five ideas", type: "text", initial: "", optional: true },
   start_date: { label: "Start date", type: "date", initial: "" },
   end_date: { label: "End date", type: "date", initial: "" },
   adults: { label: "Adults", type: "number", initial: "2" },
@@ -22,9 +22,13 @@ const fields = {
 } as const;
 const fieldNames = ["origin", "destination", "start_date", "end_date", "adults", "children", "budget_usd"] as const;
 
-function EstimateDetails({ estimate }: { estimate: BudgetEstimate }) {
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+function budgetDifference(estimate: BudgetOption) {
   const difference = formatUsdCents(Math.abs(estimate.difference_cents));
+  return estimate.status === "on" ? "On budget" : `${estimate.status === "under" ? "Under" : "Over"} budget by ${difference}`;
+}
+
+function EstimateDetails({ estimate }: { estimate: BudgetOption }) {
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   return (
     <>
       <table className={styles.costs}>
@@ -65,15 +69,56 @@ function EstimateDetails({ estimate }: { estimate: BudgetEstimate }) {
           <tr><th scope="row">Estimated trip total</th><td>{formatUsdCents(estimate.total_cents)}</td><td>{estimate.label}</td></tr>
         </tfoot>
       </table>
-      <p><strong>{estimate.status === "on" ? "On budget" : `${estimate.status === "under" ? "Under" : "Over"} budget by ${difference}`}</strong></p>
+      <p><strong>{budgetDifference(estimate)}</strong></p>
       <h3>Assumptions</h3>
       <ul>{estimate.assumptions.map((text, index) => <li key={index}>{text}</li>)}</ul>
       <h3>Not included</h3>
-      {estimate.not_included.length > 0
-        ? <ul>{estimate.not_included.map((text, index) => <li key={index}>{text}</li>)}</ul>
-        : <p>No exclusions were listed.</p>}
+      <ul>
+        {estimate.not_included.map((text, index) => <li key={index}>{text}</li>)}
+        <li>Check official sources for visa, health and safety information.</li>
+      </ul>
     </>
   );
+}
+
+function EstimateReport({ result, onChangeTrip }: { result: BudgetEstimate; onChangeTrip: () => void }) {
+  const [selected, setSelected] = useState<number>();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const lastSelected = useRef<number>(undefined);
+  const cardButtons = useRef<Array<HTMLButtonElement | null>>([]);
+  const multiple = result.options.length > 1;
+  const option = multiple && selected === undefined ? undefined : result.options[selected ?? 0];
+
+  useEffect(() => {
+    if (selected === undefined && lastSelected.current !== undefined) {
+      cardButtons.current[lastSelected.current]?.focus();
+    } else {
+      heading.current?.focus();
+    }
+  }, [selected]);
+
+  return <>
+    <h2 ref={heading} tabIndex={-1}>{multiple ? option?.destination ?? "Your destination options" : "Your estimate"}</h2>
+    {option ? <>
+      {multiple && <button type="button" className={`${buttons.button} ${buttons.secondary}`}
+        onClick={() => setSelected(undefined)}>Back to destination options</button>}
+      {!multiple && <h3>{option.destination}</h3>}
+      <p>{option.summary}</p>
+      <EstimateDetails estimate={option} />
+    </> : <>
+      <p>Your budget is {formatUsdCents(result.budget_cents)}.</p>
+      <ul className={styles.options} role="list" aria-label="Destination estimates">
+        {result.options.map((entry, index) => <li key={entry.destination}>
+          <h3><button type="button" className={styles.disclosure} ref={(element) => { cardButtons.current[index] = element; }}
+            onClick={() => { lastSelected.current = index; setSelected(index); }}>{entry.destination}</button></h3>
+          <p>{entry.summary}</p>
+          <p><strong>{formatUsdCents(entry.total_cents)}</strong> · {budgetDifference(entry)}</p>
+          <p>{entry.label}</p>
+        </li>)}
+      </ul>
+    </>}
+    <button type="button" className={`${buttons.button} ${buttons.secondary}`} onClick={onChangeTrip}>Change trip details</button>
+  </>;
 }
 
 function failureMessage(error: BudgetError) {
@@ -100,9 +145,8 @@ export function BudgetPlanner(): React.ReactElement {
   const [pending, setPending] = useState(false);
   const [outcome, setOutcome] = useState<BudgetEstimate | BudgetError>();
   const notice = useRef<HTMLParagraphElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
   const originInput = useRef<HTMLInputElement>(null);
-  const result = outcome && "lines" in outcome ? outcome : undefined;
+  const result = outcome && "options" in outcome ? outcome : undefined;
   const error = outcome && "code" in outcome ? outcome : undefined;
   const retry = error && (
     error.code === "estimate_incomplete" || error.code === "auth_not_configured" ||
@@ -110,9 +154,8 @@ export function BudgetPlanner(): React.ReactElement {
   );
 
   useEffect(() => {
-    if (result) heading.current?.focus();
     if (error) notice.current?.focus();
-  }, [result, error]);
+  }, [error]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -179,14 +222,10 @@ export function BudgetPlanner(): React.ReactElement {
             </div>
           </fieldset>
         </form>
-        {result && <>
-          <h2 ref={heading} tabIndex={-1}>Your estimate</h2>
-          <EstimateDetails estimate={result} />
-          <button type="button" className={`${buttons.button} ${buttons.secondary}`} onClick={() => {
-            setOutcome(undefined);
-            requestAnimationFrame(() => originInput.current?.focus());
-          }}>Change trip details</button>
-        </>}
+        {result && <EstimateReport result={result} onChangeTrip={() => {
+          setOutcome(undefined);
+          requestAnimationFrame(() => originInput.current?.focus());
+        }} />}
       </div>
       <noscript><p>JavaScript is required to get an estimate.</p></noscript>
     </article>
@@ -206,7 +245,7 @@ function InputField({ id, field, message, value, inputRef, onChange }: {
   return <>
     <label htmlFor={id}>{field.label}</label>
     {hint && <p id={`${id}-hint`} className={styles.hint}>{hint}</p>}
-    <input id={id} ref={inputRef} type={field.type} value={value} required onChange={(event) => onChange(event.target.value)}
+    <input id={id} ref={inputRef} type={field.type} value={value} required={!("optional" in field)} onChange={(event) => onChange(event.target.value)}
       aria-invalid={message ? true : undefined} aria-describedby={description || undefined} />
     {message && <p id={`${id}-error`} className={shared.error}>{message}</p>}
   </>;

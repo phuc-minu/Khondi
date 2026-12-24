@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { POST } from "../src/app/api/budget/route";
 import estimate from "../e2e/fixtures/budget-estimate.json";
+import estimates from "../e2e/fixtures/budget-options.json";
 
 const { auth } = vi.hoisted(() => ({ auth: vi.fn() }));
 vi.mock("@clerk/nextjs/server", () => ({ auth }));
@@ -48,14 +49,27 @@ describe("POST /api/budget", () => {
 
   it("forwards a validated trip with the current session token", async () => {
     const { fetch } = upstream("test-account");
-    fetch.mockResolvedValue(Response.json(estimate));
+    const report = { ...estimate, options: [{ ...estimate.options[0], destination: "Costa Rica" }] };
+    fetch.mockResolvedValue(Response.json(report));
     const response = await POST(request(JSON.stringify(trip)));
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual(estimate);
+    expect(await response.json()).toEqual(report);
     expect(fetch).toHaveBeenCalledWith("http://api.example/v1/budget-estimates", expect.objectContaining({
       redirect: "error",
       headers: { Authorization: "Bearer test-session-token", "content-type": "application/json" },
       body: JSON.stringify({ ...trip, origin: "SFO", destination: "Costa Rica" }),
+    }));
+  });
+
+  it.each([undefined, "", "Anywhere"])("forwards %s as an open-ended destination", async (destination) => {
+    const { fetch } = upstream("test-account");
+    fetch.mockResolvedValue(Response.json(estimates));
+    const response = await POST(request(JSON.stringify({ ...trip, destination })));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(estimates);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledWith("http://api.example/v1/budget-estimates", expect.objectContaining({
+      body: JSON.stringify({ ...trip, origin: "SFO", destination: null }),
     }));
   });
 

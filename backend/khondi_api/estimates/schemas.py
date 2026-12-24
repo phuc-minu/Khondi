@@ -1,8 +1,16 @@
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal, Self, get_args
+from unicodedata import normalize
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 PlaceText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)]
 
@@ -11,12 +19,19 @@ class EstimateInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     origin: PlaceText
-    destination: PlaceText
+    destination: PlaceText | None = None
     start_date: date
     end_date: date
     adults: int = Field(strict=True, ge=1, le=8)
     children: int = Field(strict=True, ge=0, le=6)
     budget_usd: int = Field(strict=True, ge=100, le=100_000)
+
+    @field_validator("destination", mode="before")
+    @classmethod
+    def normalize_destination(cls, value: object) -> object:
+        if isinstance(value, str) and value.strip().casefold() in {"", "anywhere"}:
+            return None
+        return value
 
     @model_validator(mode="after")
     def validate_nights(self) -> Self:
@@ -56,9 +71,11 @@ class ProviderLine(BaseModel):
         return self
 
 
-class ProviderEstimate(BaseModel):
+class ProviderOption(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    destination: PlaceText
+    summary: ShortText
     lines: list[ProviderLine] = Field(min_length=len(_CATEGORIES), max_length=len(_CATEGORIES))
     assumptions: list[ShortText] = Field(min_length=1, max_length=8)
     not_included: list[ShortText] = Field(max_length=8)
@@ -67,6 +84,26 @@ class ProviderEstimate(BaseModel):
     def validate_categories(self) -> Self:
         if {line.category for line in self.lines} != _CATEGORIES:
             raise ValueError("each estimate category must appear exactly once")
+        return self
+
+
+def destination_key(destination: str) -> str:
+    return " ".join(normalize("NFKC", destination).casefold().split())
+
+
+class ProviderEstimate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    options: list[ProviderOption] = Field(min_length=1, max_length=5)
+
+    @model_validator(mode="after")
+    def validate_options(self) -> Self:
+        if len(self.options) not in (1, 5):
+            raise ValueError("an estimate must contain one or five options")
+        if len({destination_key(option.destination) for option in self.options}) != len(
+            self.options
+        ):
+            raise ValueError("each destination must appear exactly once")
         return self
 
 

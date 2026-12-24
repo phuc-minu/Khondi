@@ -1,0 +1,551 @@
+{
+  "estimate_id": "11dbfaf0-bce9-45f2-b493-d9508c48c029",
+  "currency": "USD",
+  "budget_cents": 300000,
+  "options": [
+    {
+      "destination": "New Orleans",
+      "summary": "Shared lodging and a mix of free time and paid activities help stretch the budget.",
+      "lines": [
+        {
+          "category": "Flights",
+          "amount_cents": 90000,
+          "basis": "Round-trip economy for 2, including taxes and one carry-on each",
+          "explanation": "The sample uses a round-trip economy fare per traveler and includes carrier taxes and a carry-on.",
+          "breakdown": [
+            {
+              "label": "2 round-trip economy seats at $450 each",
+              "amount_cents": 90000
+            }
+          ]
+        },
+        {
+          "category": "Lodging",
+          "amount_cents": 105000,
+          "basis": "3 nights in one room, including taxes and fees",
+          "explanation": "The sample assumes two people share one room. It includes nightly room charges and taxes.",
+          "breakdown": [
+            {
+              "label": "3 nights at $320 per night",
+              "amount_cents": 96000
+            },
+            {
+              "label": "Taxes and fees",
+              "amount_cents": 9000
+            }
+          ]
+        },
+        {
+          "category": "Food",
+          "amount_cents": 45000,
+          "basis": "Meals and tips for 2 people over 4 days",
+          "explanation": "The allowance covers a mix of quick meals and sit-down meals, including tips.",
+          "breakdown": [
+            {
+              "label": "Breakfast and lunch",
+              "amount_cents": 18000
+            },
+            {
+              "label": "Dinner and tips",
+              "amount_cents": 27000
+            }
+          ]
+        },
+        {
+          "category": "Activities",
+          "amount_cents": 35000,
+          "basis": "A guided tour and attraction admission for 2",
+          "explanation": "The allowance covers one guided activity and a few paid admissions for both travelers.",
+          "breakdown": [
+            {
+              "label": "Guided tour for 2",
+              "amount_cents": 20000
+            },
+            {
+              "label": "Attraction admissions for 2",
+              "amount_cents": 15000
+            }
+          ]
+        },
+        {
+          "category": "Local transport",
+          "amount_cents": 25000,
+          "basis": "Airport transfers, transit passes and occasional rideshares",
+          "explanation": "The sample combines shared airport transfers, transit and a few short rideshares.",
+          "breakdown": [
+            {
+              "label": "Airport transfers",
+              "amount_cents": 10000
+            },
+            {
+              "label": "Transit passes",
+              "amount_cents": 6000
+            },
+            {
+              "label": "Short rideshares",
+              "amount_cents": 9000
+            }
+          ]
+        },
+        {
+          "category": "Other",
+          "amount_cents": 0,
+          "basis": "No additional costs are assigned to this category in the sample.",
+          "explanation": "The sample allocates zero here because all included costs are assigned to the other categories.",
+          "breakdown": [
+            {
+              "label": "Additional included costs",
+              "amount_cents": 0
+            }
+          ]
+        }
+      ],
+      "total_cents": 300000,
+      "difference_cents": 0,
+      "status": "on",
+      "assumptions": [
+        "Recorded sample for 2 adults over 4 days, independent of the requested destination."
+      ],
+      "not_included": [
+        "Travel insurance",
+        "Checked bag fees",
+        "Shopping and souvenirs",
+        "Travel to and from your home airport"
+      ],
+      "generated_at": "2026-12-03T12:00:00Z",
+      "label": "AI estimate. Not a quote, a booking or a live price."
+    },
+    {
+      "destination": "San Jos\u00e9, Costa Rica",
+      "summary": "The sample leaves room for a guided activity and admissions.",
+      "lines": [
+        {
+          "category": "Flights",
+          "amount_cents": 90000,
+          "basis": "Round-trip economy for 2, including taxes and one carry-on each",
+          "explanation": "The sample uses a round-trip economy fare per traveler and includes carrier taxes and a carry-on.",
+          "breakdown": [
+            {
+              "label": "2 round-trip economy seats at $450 each",
+              "amount_cents": 90000
+            }
+          ]
+        },
+        {
+          "category": "Lodging",
+          "amount_cents": 105000,
+          "basis": "3 nights in one room, including taxes and fees",
+          "explanation": "The sample assumes two people share one room. It includes nightly room charges and taxes.",
+          "breakdown": [
+            {
+              "label": "3 nights at $320 per night",
+              "amount_cents": 96000
+            },
+            {
+              "label": "Taxes and fees",
+              "amount_cents": 9000
+            }
+          ]
+        },
+        {
+          "category": "Food",
+          "amount_cents": 45000,
+          "basis": "Meals and tips for 2 people over 4 days",
+          "explanation": "The allowance covers a mix of quick meals and sit-down meals, including tips.",
+          "breakdown": [
+            {
+              "label": "Breakfast and lunch",
+              "amount_cents": 18000
+            },
+            {
+              "label": "Dinner and tips",
+              "amount_cents": 27000
+            }
+          ]
+        },
+        {
+          "category": "Activities",
+          "amount_cents": 40000,
+          "basis": "A guided tour and attraction admission for 2",
+          "explanation": "The allowance covers one guided activity and a few paid admissions for both travelers.",
+          "breakdown": [
+            {
+              "label": "Tour and admissions",
+              "amount_cents": 40000
+            }
+          ]
+        },
+        {
+          "category": "Local transport",
+          "amount_cents": 25000,
+          "basis": "Airport transfers, transit passes and occasional rideshares",
+          "explanation": "The sample combines shared airport transfers, transit and a few short rideshares.",
+          "breakdown": [
+            {
+              "label": "Airport transfers",
+              "amount_cents": 10000
+            },
+            {
+              "label": "Transit passes",
+              "amount_cents": 6000
+            },
+            {
+              "label": "Short rideshares",
+              "amount_cents": 9000
+            }
+          ]
+        },
+        {
+          "category": "Other",
+          "amount_cents": 0,
+          "basis": "No additional costs are assigned to this category in the sample.",
+          "explanation": "The sample allocates zero here because all included costs are assigned to the other categories.",
+          "breakdown": [
+            {
+              "label": "Additional included costs",
+              "amount_cents": 0
+            }
+          ]
+        }
+      ],
+      "total_cents": 305000,
+      "difference_cents": -5000,
+      "status": "over",
+      "assumptions": [
+        "Recorded sample for 2 adults over 4 days, independent of the requested destination."
+      ],
+      "not_included": [
+        "Travel insurance",
+        "Checked bag fees",
+        "Shopping and souvenirs",
+        "Travel to and from your home airport"
+      ],
+      "generated_at": "2026-12-03T12:00:00Z",
+      "label": "AI estimate. Not a quote, a booking or a live price."
+    },
+    {
+      "destination": "Mexico City, Mexico",
+      "summary": "The sample sets aside a modest allowance for tours and admissions.",
+      "lines": [
+        {
+          "category": "Flights",
+          "amount_cents": 90000,
+          "basis": "Round-trip economy for 2, including taxes and one carry-on each",
+          "explanation": "The sample uses a round-trip economy fare per traveler and includes carrier taxes and a carry-on.",
+          "breakdown": [
+            {
+              "label": "2 round-trip economy seats at $450 each",
+              "amount_cents": 90000
+            }
+          ]
+        },
+        {
+          "category": "Lodging",
+          "amount_cents": 105000,
+          "basis": "3 nights in one room, including taxes and fees",
+          "explanation": "The sample assumes two people share one room. It includes nightly room charges and taxes.",
+          "breakdown": [
+            {
+              "label": "3 nights at $320 per night",
+              "amount_cents": 96000
+            },
+            {
+              "label": "Taxes and fees",
+              "amount_cents": 9000
+            }
+          ]
+        },
+        {
+          "category": "Food",
+          "amount_cents": 45000,
+          "basis": "Meals and tips for 2 people over 4 days",
+          "explanation": "The allowance covers a mix of quick meals and sit-down meals, including tips.",
+          "breakdown": [
+            {
+              "label": "Breakfast and lunch",
+              "amount_cents": 18000
+            },
+            {
+              "label": "Dinner and tips",
+              "amount_cents": 27000
+            }
+          ]
+        },
+        {
+          "category": "Activities",
+          "amount_cents": 25000,
+          "basis": "A guided tour and attraction admission for 2",
+          "explanation": "The allowance covers one guided activity and a few paid admissions for both travelers.",
+          "breakdown": [
+            {
+              "label": "Tour and admissions",
+              "amount_cents": 25000
+            }
+          ]
+        },
+        {
+          "category": "Local transport",
+          "amount_cents": 25000,
+          "basis": "Airport transfers, transit passes and occasional rideshares",
+          "explanation": "The sample combines shared airport transfers, transit and a few short rideshares.",
+          "breakdown": [
+            {
+              "label": "Airport transfers",
+              "amount_cents": 10000
+            },
+            {
+              "label": "Transit passes",
+              "amount_cents": 6000
+            },
+            {
+              "label": "Short rideshares",
+              "amount_cents": 9000
+            }
+          ]
+        },
+        {
+          "category": "Other",
+          "amount_cents": 0,
+          "basis": "No additional costs are assigned to this category in the sample.",
+          "explanation": "The sample allocates zero here because all included costs are assigned to the other categories.",
+          "breakdown": [
+            {
+              "label": "Additional included costs",
+              "amount_cents": 0
+            }
+          ]
+        }
+      ],
+      "total_cents": 290000,
+      "difference_cents": 10000,
+      "status": "under",
+      "assumptions": [
+        "Recorded sample for 2 adults over 4 days, independent of the requested destination."
+      ],
+      "not_included": [
+        "Travel insurance",
+        "Checked bag fees",
+        "Shopping and souvenirs",
+        "Travel to and from your home airport"
+      ],
+      "generated_at": "2026-12-03T12:00:00Z",
+      "label": "AI estimate. Not a quote, a booking or a live price."
+    },
+    {
+      "destination": "Montr\u00e9al, Canada",
+      "summary": "A smaller allowance for paid activities keeps the sample cost down.",
+      "lines": [
+        {
+          "category": "Flights",
+          "amount_cents": 90000,
+          "basis": "Round-trip economy for 2, including taxes and one carry-on each",
+          "explanation": "The sample uses a round-trip economy fare per traveler and includes carrier taxes and a carry-on.",
+          "breakdown": [
+            {
+              "label": "2 round-trip economy seats at $450 each",
+              "amount_cents": 90000
+            }
+          ]
+        },
+        {
+          "category": "Lodging",
+          "amount_cents": 105000,
+          "basis": "3 nights in one room, including taxes and fees",
+          "explanation": "The sample assumes two people share one room. It includes nightly room charges and taxes.",
+          "breakdown": [
+            {
+              "label": "3 nights at $320 per night",
+              "amount_cents": 96000
+            },
+            {
+              "label": "Taxes and fees",
+              "amount_cents": 9000
+            }
+          ]
+        },
+        {
+          "category": "Food",
+          "amount_cents": 45000,
+          "basis": "Meals and tips for 2 people over 4 days",
+          "explanation": "The allowance covers a mix of quick meals and sit-down meals, including tips.",
+          "breakdown": [
+            {
+              "label": "Breakfast and lunch",
+              "amount_cents": 18000
+            },
+            {
+              "label": "Dinner and tips",
+              "amount_cents": 27000
+            }
+          ]
+        },
+        {
+          "category": "Activities",
+          "amount_cents": 15000,
+          "basis": "A guided tour and attraction admission for 2",
+          "explanation": "The allowance covers one guided activity and a few paid admissions for both travelers.",
+          "breakdown": [
+            {
+              "label": "Tour and admissions",
+              "amount_cents": 15000
+            }
+          ]
+        },
+        {
+          "category": "Local transport",
+          "amount_cents": 25000,
+          "basis": "Airport transfers, transit passes and occasional rideshares",
+          "explanation": "The sample combines shared airport transfers, transit and a few short rideshares.",
+          "breakdown": [
+            {
+              "label": "Airport transfers",
+              "amount_cents": 10000
+            },
+            {
+              "label": "Transit passes",
+              "amount_cents": 6000
+            },
+            {
+              "label": "Short rideshares",
+              "amount_cents": 9000
+            }
+          ]
+        },
+        {
+          "category": "Other",
+          "amount_cents": 0,
+          "basis": "No additional costs are assigned to this category in the sample.",
+          "explanation": "The sample allocates zero here because all included costs are assigned to the other categories.",
+          "breakdown": [
+            {
+              "label": "Additional included costs",
+              "amount_cents": 0
+            }
+          ]
+        }
+      ],
+      "total_cents": 280000,
+      "difference_cents": 20000,
+      "status": "under",
+      "assumptions": [
+        "Recorded sample for 2 adults over 4 days, independent of the requested destination."
+      ],
+      "not_included": [
+        "Travel insurance",
+        "Checked bag fees",
+        "Shopping and souvenirs",
+        "Travel to and from your home airport"
+      ],
+      "generated_at": "2026-12-03T12:00:00Z",
+      "label": "AI estimate. Not a quote, a booking or a live price."
+    },
+    {
+      "destination": "Lisbon, Portugal",
+      "summary": "The sample pairs a larger activity allowance with shared lodging.",
+      "lines": [
+        {
+          "category": "Flights",
+          "amount_cents": 90000,
+          "basis": "Round-trip economy for 2, including taxes and one carry-on each",
+          "explanation": "The sample uses a round-trip economy fare per traveler and includes carrier taxes and a carry-on.",
+          "breakdown": [
+            {
+              "label": "2 round-trip economy seats at $450 each",
+              "amount_cents": 90000
+            }
+          ]
+        },
+        {
+          "category": "Lodging",
+          "amount_cents": 105000,
+          "basis": "3 nights in one room, including taxes and fees",
+          "explanation": "The sample assumes two people share one room. It includes nightly room charges and taxes.",
+          "breakdown": [
+            {
+              "label": "3 nights at $320 per night",
+              "amount_cents": 96000
+            },
+            {
+              "label": "Taxes and fees",
+              "amount_cents": 9000
+            }
+          ]
+        },
+        {
+          "category": "Food",
+          "amount_cents": 45000,
+          "basis": "Meals and tips for 2 people over 4 days",
+          "explanation": "The allowance covers a mix of quick meals and sit-down meals, including tips.",
+          "breakdown": [
+            {
+              "label": "Breakfast and lunch",
+              "amount_cents": 18000
+            },
+            {
+              "label": "Dinner and tips",
+              "amount_cents": 27000
+            }
+          ]
+        },
+        {
+          "category": "Activities",
+          "amount_cents": 55000,
+          "basis": "A guided tour and attraction admission for 2",
+          "explanation": "The allowance covers one guided activity and a few paid admissions for both travelers.",
+          "breakdown": [
+            {
+              "label": "Tour and admissions",
+              "amount_cents": 55000
+            }
+          ]
+        },
+        {
+          "category": "Local transport",
+          "amount_cents": 25000,
+          "basis": "Airport transfers, transit passes and occasional rideshares",
+          "explanation": "The sample combines shared airport transfers, transit and a few short rideshares.",
+          "breakdown": [
+            {
+              "label": "Airport transfers",
+              "amount_cents": 10000
+            },
+            {
+              "label": "Transit passes",
+              "amount_cents": 6000
+            },
+            {
+              "label": "Short rideshares",
+              "amount_cents": 9000
+            }
+          ]
+        },
+        {
+          "category": "Other",
+          "amount_cents": 0,
+          "basis": "No additional costs are assigned to this category in the sample.",
+          "explanation": "The sample allocates zero here because all included costs are assigned to the other categories.",
+          "breakdown": [
+            {
+              "label": "Additional included costs",
+              "amount_cents": 0
+            }
+          ]
+        }
+      ],
+      "total_cents": 320000,
+      "difference_cents": -20000,
+      "status": "over",
+      "assumptions": [
+        "Recorded sample for 2 adults over 4 days, independent of the requested destination."
+      ],
+      "not_included": [
+        "Travel insurance",
+        "Checked bag fees",
+        "Shopping and souvenirs",
+        "Travel to and from your home airport"
+      ],
+      "generated_at": "2026-12-03T12:00:00Z",
+      "label": "AI estimate. Not a quote, a booking or a live price."
+    }
+  ]
+}

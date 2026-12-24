@@ -15,6 +15,7 @@ from evals.estimate_comparison import (
     load_suite,
     main,
 )
+from khondi_api.estimates.fixture import FixtureEstimateProvider
 from khondi_api.estimates.schemas import EstimateInput, ProviderFailure, ProviderResult
 from khondi_api.settings import get_settings
 
@@ -87,3 +88,18 @@ def test_case_data_covers_spec_extremes() -> None:
         "Anchorage",
         "Honolulu",
     }
+
+
+def test_comparison_scores_named_options_against_the_existing_bands() -> None:
+    suite = load_suite()
+    prices = {MODELS[0]: Prices(Decimal("0.10"), Decimal("0.50"))}
+
+    async def replay(model: Model, case: ComparisonCase) -> list[ProviderResult]:
+        assert model == MODELS[0]
+        return [await FixtureEstimateProvider().estimate(case.trip)]
+
+    (candidate,), stopped = asyncio.run(compare(suite, prices, 5500, 8000, replay))
+    assert not stopped
+    assert candidate.valid == 20
+    assert candidate.lines == 120
+    assert 0 < candidate.plausible < candidate.lines

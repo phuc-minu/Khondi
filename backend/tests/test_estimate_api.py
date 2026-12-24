@@ -98,7 +98,7 @@ def database(fresh_database: str, monkeypatch: pytest.MonkeyPatch, configured: N
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize(("cap", "status"), [("0.019199", 503), ("0.0192", 502)])
+@pytest.mark.parametrize(("cap", "status"), [("0.026999", 503), ("0.027", 502)])
 @pytest.mark.parametrize("vendor", ["anthropic", "openai"])
 def test_live_adapter_keeps_api_reservation_across_sdk_retry(
     database: str,
@@ -144,7 +144,7 @@ def test_live_adapter_keeps_api_reservation_across_sdk_retry(
         assert len(wire) == 2
         assert (
             asyncio.run(fetch_value(database, "SELECT spent_microdollars FROM estimate_spend"))
-            == 10200
+            == 14100
         )
     assert (
         asyncio.run(fetch_value(database, "SELECT reserved_microdollars FROM estimate_spend")) == 0
@@ -322,10 +322,13 @@ def test_fixture_totals_and_telemetry(
             assert response.status_code == 200, response.text
             body = response.json()
             assert UUID(body["estimate_id"]).version == 4
-            assert datetime.fromisoformat(body["generated_at"]).utcoffset() == timedelta(0)
             assert body["currency"] == "USD"
-            assert body["label"] == "AI estimate. Not a quote, a booking or a live price."
-            assert {line["category"]: line["amount_cents"] for line in body["lines"]} == {
+            assert body["budget_cents"] == budget * 100
+            (option,) = body["options"]
+            assert datetime.fromisoformat(option["generated_at"]).utcoffset() == timedelta(0)
+            assert option["destination"] == "Tokyo" and option["summary"]
+            assert option["label"] == "AI estimate. Not a quote, a booking or a live price."
+            assert {line["category"]: line["amount_cents"] for line in option["lines"]} == {
                 "Flights": 90000,
                 "Lodging": 105000,
                 "Food": 45000,
@@ -333,11 +336,10 @@ def test_fixture_totals_and_telemetry(
                 "Activities": 35000,
                 "Other": 0,
             }
-            assert body["budget_cents"] == budget * 100
-            assert body["total_cents"] == 300000
-            assert body["difference_cents"] == budget * 100 - 300000
-            assert body["status"] == status
-            for line in body["lines"]:
+            assert option["total_cents"] == 300000
+            assert option["difference_cents"] == budget * 100 - 300000
+            assert option["status"] == status
+            for line in option["lines"]:
                 assert line["explanation"]
                 assert 1 <= len(line["breakdown"]) <= 6
                 assert (
@@ -351,7 +353,7 @@ def test_fixture_totals_and_telemetry(
     assert latest["estimate_id"] == body["estimate_id"]
     assert latest["outcome"] == "ok"
     assert latest["model"] == "fixture"
-    assert latest["prompt_version"] == "estimate-v2"
+    assert latest["prompt_version"] == "estimate-v3"
     assert latest["input_tokens"] == 250
     assert latest["output_tokens"] == 350
     assert latest["cost_microdollars"] == 0
@@ -361,6 +363,38 @@ def test_fixture_totals_and_telemetry(
     for private in (SUBJECT, ORIGIN, "Tokyo", header["Authorization"], start_date):
         assert private not in serialized
     assert not ({"body", "response", "budget", "adults", "children"} & latest.keys())
+
+
+@pytest.mark.integration
+def test_anywhere_options_are_ranked_and_count_as_one_estimate(
+    database: str, private_key: rsa.RSAPrivateKey
+) -> None:
+    fake = CountingProvider()
+    app.dependency_overrides[get_provider] = lambda: fake
+    header = bearer(private_key)
+    trips = [trip(destination=""), trip(destination=" Anywhere "), trip()]
+    del trips[2]["destination"]
+    with TestClient(app) as client:
+        for payload in trips:
+            response = client.post(PATH, json=payload, headers=header)
+            assert response.status_code == 200, response.text
+            body = response.json()
+            options = body["options"]
+            totals = [option["total_cents"] for option in options]
+            assert totals == [300000, 305000, 290000, 280000, 320000]
+            assert len({option["destination"] for option in options}) == 5
+            for option in options:
+                assert option["summary"]
+                assert option["difference_cents"] == body["budget_cents"] - option["total_cents"]
+                assert (
+                    sum(line["amount_cents"] for line in option["lines"]) == option["total_cents"]
+                )
+                assert all(
+                    sum(item["amount_cents"] for item in line["breakdown"]) == line["amount_cents"]
+                    for line in option["lines"]
+                )
+    assert fake.calls == len(trips)
+    assert asyncio.run(fetch_value(database, "SELECT count FROM estimate_usage")) == len(trips)
 
 
 @pytest.mark.integration
@@ -427,7 +461,7 @@ def test_monthly_cap_and_expired_reservations(
 ) -> None:
     monkeypatch.setenv("ESTIMATE_PRICE_INPUT_PER_MTOK_USD", "1")
     monkeypatch.setenv("ESTIMATE_PRICE_OUTPUT_PER_MTOK_USD", "1")
-    monkeypatch.setenv("ESTIMATE_MONTHLY_CAP_USD", "0.0384")
+    monkeypatch.setenv("ESTIMATE_MONTHLY_CAP_USD", "0.054")
     fake = GatedProvider(2)
     app.dependency_overrides[get_provider] = lambda: fake
     month = datetime.now(UTC).date().replace(day=1)
@@ -436,9 +470,9 @@ def test_monthly_cap_and_expired_reservations(
         await admin(
             database,
             f"""
-            INSERT INTO estimate_spend VALUES ('{month}', 0, 38400);
+            INSERT INTO estimate_spend VALUES ('{month}', 0, 54000);
             INSERT INTO estimate_reservation VALUES (
-                gen_random_uuid(), '{month}', 38400, now() - interval '11 minutes'
+                gen_random_uuid(), '{month}', 54000, now() - interval '11 minutes'
             );
         """,
         )
@@ -448,7 +482,9 @@ def test_monthly_cap_and_expired_reservations(
         ):
             requests = [
                 asyncio.create_task(
-                    client.post(PATH, json=trip(), headers=bearer(private_key, f"s{i}"))
+                    client.post(
+                        PATH, json=trip(destination=""), headers=bearer(private_key, f"s{i}")
+                    )
                 )
                 for i in range(6)
             ]
@@ -465,7 +501,7 @@ def test_monthly_cap_and_expired_reservations(
                         database,
                         "SELECT spent_microdollars + reserved_microdollars FROM estimate_spend",
                     )
-                    == 38400
+                    == 54000
                 )
                 assert await fetch_value(database, "SELECT count(*) FROM estimate_reservation") == 2
             finally:
@@ -502,6 +538,8 @@ def test_fixture_respects_configured_token_ceiling(
         ("invalid_output", 502, "estimate_incomplete", 2),
         ("large_line", 502, "estimate_incomplete", 2),
         ("breakdown_mismatch", 502, "estimate_incomplete", 2),
+        ("wrong_count", 502, "estimate_incomplete", 2),
+        ("wrong_destination", 502, "estimate_incomplete", 2),
         ("rate_limited", 503, "provider_unavailable", 1),
         ("timeout", 503, "provider_unavailable", 1),
         ("unavailable", 503, "provider_unavailable", 1),
@@ -520,6 +558,7 @@ def test_provider_result_and_settlement(
     monkeypatch.setenv("ESTIMATE_PRICE_INPUT_PER_MTOK_USD", "0.5")
     actual = asyncio.run(FixtureEstimateProvider().estimate(EstimateInput.model_validate(trip())))
     assert isinstance(actual, ProviderSuccess)
+    (option,) = actual.estimate.options
     failure = ProviderFailure(kind="invalid_output", usage=actual.usage)
     match scenario:
         case "retry":
@@ -527,11 +566,16 @@ def test_provider_result_and_settlement(
         case "invalid_output":
             results = (failure, failure)
         case "large_line":
-            actual.estimate.lines[0].amount_usd = Decimal("30000.01")
-            actual.estimate.lines[0].breakdown[0].amount_usd = Decimal("30000.01")
+            option.lines[0].amount_usd = Decimal("30000.01")
+            option.lines[0].breakdown[0].amount_usd = Decimal("30000.01")
             results = (actual, actual)
         case "breakdown_mismatch":
-            actual.estimate.lines[0].breakdown[0].amount_usd -= Decimal("0.01")
+            option.lines[0].breakdown[0].amount_usd -= Decimal("0.01")
+            results = (actual, actual)
+        case "wrong_count":
+            results = (actual, actual)
+        case "wrong_destination":
+            option.destination = "Osaka"
             results = (actual, actual)
         case "rate_limited" | "timeout" | "unavailable":
             results = (ProviderFailure(kind=scenario, usage=actual.usage),)
@@ -540,7 +584,11 @@ def test_provider_result_and_settlement(
     fake = CountingProvider(*results)
     app.dependency_overrides[get_provider] = lambda: fake
     with TestClient(app) as client:
-        response = client.post(PATH, json=trip(), headers=bearer(private_key))
+        response = client.post(
+            PATH,
+            json=trip(destination="" if scenario == "wrong_count" else "Tokyo"),
+            headers=bearer(private_key),
+        )
     assert response.status_code == status
     assert response.json().get("code") == code
     if code:

@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 
 const fixture = async (name) => JSON.parse(await readFile(new URL(`./fixtures/${name}.json`, import.meta.url), "utf8"));
 const estimate = await fixture("budget-estimate");
+const estimates = await fixture("budget-options");
 const errors = await fixture("budget-errors");
 const calls = new Map();
 const cases = new Map([
@@ -35,7 +36,7 @@ createServer(async (request, response) => {
   }
   const chunks = [];
   for await (const chunk of request) chunks.push(chunk);
-  const { origin, budget_usd } = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  const { origin, destination, budget_usd } = JSON.parse(Buffer.concat(chunks).toString("utf8"));
   if (typeof origin === "string") calls.set(origin, (calls.get(origin) ?? 0) + 1);
   if (!/^Bearer \S+$/.test(request.headers.authorization ?? "")) {
     const denied = errors.find(({ body }) => body.code === "unauthenticated");
@@ -49,7 +50,11 @@ createServer(async (request, response) => {
     return;
   }
   const budget_cents = budget_usd * 100;
-  const difference_cents = budget_cents - estimate.total_cents;
-  const status = difference_cents > 0 ? "under" : difference_cents < 0 ? "over" : "on";
-  send(200, { ...estimate, budget_cents, difference_cents, status });
+  const report = destination ? estimate : estimates;
+  const options = report.options.map((option) => {
+    const difference_cents = budget_cents - option.total_cents;
+    const status = difference_cents > 0 ? "under" : difference_cents < 0 ? "over" : "on";
+    return { ...option, destination: destination ?? option.destination, difference_cents, status };
+  }).sort((a, b) => Math.abs(a.difference_cents) - Math.abs(b.difference_cents) || a.total_cents - b.total_cents);
+  send(200, { ...report, budget_cents, options });
 }).listen(4304, "::1");
