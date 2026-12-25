@@ -126,6 +126,9 @@ export function upstreamError(status: number, payload: unknown) {
 export const unavailable = {
   code: "provider_unavailable", reason: "unavailable", message: "The estimate service is unavailable right now.",
 } satisfies BudgetError;
+export const incomplete = {
+  code: "estimate_incomplete", message: "We couldn't complete this estimate.",
+} satisfies BudgetError;
 
 export function fieldErrors(issues: readonly z.core.$ZodIssue[]): Extract<BudgetError, { code: "invalid_input" }>["fields"] {
   return issues.map((issue) => ({
@@ -145,6 +148,6 @@ export function failureMessage(error: BudgetError) {
       ? "Estimates are paused for now. Please try again later."
       : unavailable.message;
     case "auth_not_configured": return unavailable.message;
-    case "estimate_incomplete": return "We couldn't complete this estimate.";
+    case "estimate_incomplete": return incomplete.message;
   }
 }

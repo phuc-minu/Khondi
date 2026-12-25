@@ -10,6 +10,7 @@ import estimates from "./fixtures/budget-options.json";
 import { formatUsdCents } from "../src/lib/money";
 
 const [estimate] = estimateFixture.options;
+const affordableOrder = [3, 2, 0, 1, 4].map((index) => estimates.options[index]);
 const login = "/login?redirect_url=%2Fbudget";
 const estimateTitle = "Get an AI trip estimate";
 const originLabel = "Leaving from (U.S. city or airport)";
@@ -183,24 +184,29 @@ signedInTest("opens five destination ideas and returns to the same trip without 
     await expect(heading).toBeFocused();
     const cards = page.getByRole("list", { name: "Destination estimates" }).getByRole("listitem");
     await expect(cards).toHaveCount(5);
-    for (const [index, option] of estimates.options.entries()) {
+    for (const [index, option] of affordableOrder.entries()) {
       const card = cards.nth(index);
-      await expect(card.getByRole("button", { name: option.destination })).toBeVisible();
+      const button = card.getByRole("button", { name: option.destination });
+      await expect(button).toBeVisible();
       await expect(card).toContainText(option.summary);
       await expect(card).toContainText(formatUsdCents(option.total_cents));
-
+      await page.keyboard.press("Tab");
+      await expect(button).toBeFocused();
     }
     const disclosure = page.getByRole("note");
     await expect(disclosure).toContainText(estimates.options[0].label);
     await expect(disclosure).toContainText("Check official sources for visa, health and safety information.");
-    await expect(cards.first()).toContainText("On budget");
-    await expect(cards.nth(1)).toContainText("Over budget by $50");
-    await expect(cards.nth(2)).toContainText("Under budget by $100");
+    await expect(cards.first()).toContainText("Under budget by $200");
+    await expect(cards.nth(2)).toContainText("On budget");
+    await expect(cards.nth(3)).toContainText("Over budget by $50");
     await checkLayout(page);
 
-    const selected = estimates.options[1];
-    const choice = cards.nth(1).getByRole("button", { name: selected.destination });
-    await tabTo(page, choice);
+    const selected = affordableOrder[0];
+    const choice = cards.first().getByRole("button", { name: selected.destination });
+    for (const option of affordableOrder.slice(0, -1).reverse()) {
+      await page.keyboard.press("Shift+Tab");
+      await expect(cards.getByRole("button", { name: option.destination })).toBeFocused();
+    }
     await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { name: selected.destination, exact: true })).toBeFocused();
     const table = page.getByRole("table", { name: "Estimated trip costs" });
@@ -219,6 +225,19 @@ signedInTest("opens five destination ideas and returns to the same trip without 
     await expect(page.getByLabel("Destination")).toHaveValue(place);
     await expect(page.getByLabel(budgetLabel)).toHaveValue("3000");
     await expect(page.getByLabel("Start date")).toHaveValue(dateIn(2));
+  }
+});
+
+signedInTest("shows the cheapest destination first and the overage on every card when all five exceed budget", async ({ page }) => {
+  await page.goto("/budget");
+  await fillTrip(page, "SFO", "2700", "Anywhere");
+  await submit(page);
+  const cards = page.getByRole("list", { name: "Destination estimates" }).getByRole("listitem");
+  await expect(cards).toHaveCount(5);
+  for (const [index, option] of affordableOrder.entries()) {
+    const card = cards.nth(index);
+    await expect(card.getByRole("button", { name: option.destination })).toBeVisible();
+    await expect(card).toContainText(`Over budget by ${formatUsdCents(option.total_cents - 270_000)}`);
   }
 });
 

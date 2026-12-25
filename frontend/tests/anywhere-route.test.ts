@@ -11,12 +11,13 @@ vi.mock("../src/log", () => ({ log }));
 const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 const trip = { origin: " SFO ", destination: null, start_date: day(2), end_date: day(5), adults: 2, children: 0, budget_usd: 3000 };
 const selection = { report_token: "fixture.token", option_index: 3 };
+const closestFirst = fixture.options.map(({ destination, summary, total_cents, difference_cents, status, label }, index) => ({
+  option_index: index, destination, reason: summary, total_cents, difference_cents, status, label,
+}));
 const report = {
   version: "anywhere-v1", report_id: fixture.estimate_id, currency: "USD", budget_cents: 300_000,
   report_token: selection.report_token, expires_at: "2026-12-24T12:30:00Z",
-  options: fixture.options.map(({ destination, summary, total_cents, difference_cents, status, label }, index) => ({
-    option_index: 4 - index, destination, reason: summary, total_cents, difference_cents, status, label,
-  })),
+  options: [3, 2, 0, 1, 4].map((index) => closestFirst[index]),
 };
 const upstream = vi.fn<typeof fetch>();
 
@@ -96,6 +97,22 @@ it("rejects duplicate indices in the list and a named trip sent to the list endp
   expect(upstream).not.toHaveBeenCalled();
   upstream.mockResolvedValue(Response.json({ ...report, options: report.options.map((option) => ({ ...option, option_index: 0 })) }));
   expect((await list(request(JSON.stringify(trip)))).status).toBe(503);
+});
+
+it("rejects the old closest-first list as an incomplete estimate", async () => {
+  upstream.mockResolvedValue(Response.json({ ...report, options: closestFirst }));
+  const response = await list(request(JSON.stringify(trip)));
+  expect(response.status).toBe(502);
+  expect(await response.json()).toMatchObject({ code: "estimate_incomplete" });
+});
+
+it("accepts equal totals in provider order and rejects swapped ties", async () => {
+  const [first, second, ...rest] = report.options;
+  const tied = { ...first, total_cents: second.total_cents, difference_cents: second.difference_cents };
+  upstream.mockResolvedValueOnce(Response.json({ ...report, options: [second, tied, ...rest] }));
+  upstream.mockResolvedValueOnce(Response.json({ ...report, options: [tied, second, ...rest] }));
+  expect((await list(request(JSON.stringify(trip)))).status).toBe(200);
+  expect((await list(request(JSON.stringify(trip)))).status).toBe(502);
 });
 
 it("admits the maximum-size token and rejects oversized tokens or indices outside the report", async () => {

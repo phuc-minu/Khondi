@@ -248,6 +248,7 @@ def test_luna_reserves_each_of_twelve_attempts(
                 )
                 assert response.status_code == 200, response.text
                 report = response.json()
+                assert [card["option_index"] for card in report["options"]] == [1, 2, 0, 3, 4]
                 for card in report["options"]:
                     body = {
                         "report_token": report["report_token"],
@@ -256,6 +257,7 @@ def test_luna_reserves_each_of_twelve_attempts(
                     detail = await client.post(DETAIL, json=body, headers=headers)
                     assert detail.status_code == 200, detail.text
                     breakdown = detail.json()
+                    assert breakdown["destination"] == card["destination"]
                     assert breakdown["total_cents"] == card["total_cents"]
                     expected = listing.options[card["option_index"]].amounts.model_dump()
                     assert {

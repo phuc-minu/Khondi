@@ -3,7 +3,7 @@
 import { useEffect, useReducer, useRef } from "react";
 import { anywhereDetailAnswer, type AnywhereCard, type AnywhereReport } from "../lib/anywhere";
 import { updateDetails, type DetailResult } from "../lib/anywhere-details";
-import { destinationKey, failureMessage, unavailable, type BudgetError } from "../lib/budget-estimate";
+import { destinationKey, failureMessage, incomplete, unavailable, type BudgetError } from "../lib/budget-estimate";
 import { formatUsdCents } from "../lib/money";
 import { budgetDifference, EstimateDetails, officialSources } from "./BudgetEstimateDetails";
 import styles from "./BudgetPlanner.module.css";
@@ -11,7 +11,6 @@ import shared from "./BudgetStarter.module.css";
 import buttons from "./LinkButton.module.css";
 
 const secondary = `${buttons.button} ${buttons.secondary}`;
-const incomplete = { code: "estimate_incomplete", message: "We couldn't complete this estimate." } satisfies BudgetError;
 
 function detailMessage(error: Extract<DetailResult, { kind: "failed" }>["error"]) {
   switch (error.code) {

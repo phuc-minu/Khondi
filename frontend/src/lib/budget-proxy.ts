@@ -80,7 +80,7 @@ export async function proxyBudget(request: Request, options: ProxyOptions): Prom
     const result = options.parseAnswer(upstreamStatus, await response.json());
     if (result) {
       const outcome = "code" in result && typeof result.code === "string" ? result.code : "ok";
-      return answer(upstreamStatus, result, outcome, upstreamStatus);
+      return answer(outcome === "estimate_incomplete" ? 502 : upstreamStatus, result, outcome, upstreamStatus);
     }
   } catch (error) {
     if (!(error instanceof TypeError || error instanceof SyntaxError ||

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { budgetMatch, budgetOption, cents, costLabel, destinationKey, place, timestamp, upstreamError } from "./budget-estimate";
+import { budgetMatch, budgetOption, cents, costLabel, destinationKey, incomplete, place, timestamp, upstreamError } from "./budget-estimate";
 
 export const reportTokenLimit = 16 * 1024;
 const reportToken = z.string().max(reportTokenLimit);
@@ -23,13 +23,9 @@ const anywhereReport = z.strictObject({
 }).refine(({ options, budget_cents }) => {
   const uniqueNames = new Set(options.map(({ destination }) => destinationKey(destination))).size;
   const uniqueIndices = new Set(options.map(({ option_index }) => option_index)).size;
-  return uniqueNames === 5 && uniqueIndices === 5 && options.every((entry, index) => {
-    const previous = options[index - 1];
-    const distance = Math.abs(entry.difference_cents);
-    const previousDistance = previous && Math.abs(previous.difference_cents);
+  return uniqueNames === 5 && uniqueIndices === 5 && options.every((entry) => {
     return entry.difference_cents === budget_cents - entry.total_cents &&
-      entry.status === (entry.difference_cents > 0 ? "under" : entry.difference_cents < 0 ? "over" : "on") &&
-      (!previous || previousDistance < distance || (previousDistance === distance && previous.total_cents <= entry.total_cents));
+      entry.status === (entry.difference_cents > 0 ? "under" : entry.difference_cents < 0 ? "over" : "on");
   });
 });
 
@@ -43,7 +39,16 @@ export type AnywhereCard = z.infer<typeof card>;
 export type DetailError = z.infer<typeof detailErrors>;
 
 export function anywhereReportAnswer(status: number, payload: unknown) {
-  return status === 200 ? anywhereReport.safeParse(payload).data : upstreamError(status, payload);
+  if (status !== 200) return upstreamError(status, payload);
+  const report = anywhereReport.safeParse(payload).data;
+  if (!report) return undefined;
+  const ordered = report.options.every((entry, index) => {
+    const previous = report.options[index - 1];
+    // Both groups share one validated budget, so sorting by total also puts affordable entries first.
+    return !previous || previous.total_cents < entry.total_cents ||
+      (previous.total_cents === entry.total_cents && previous.option_index < entry.option_index);
+  });
+  return ordered ? report : incomplete;
 }
 
 export function anywhereDetailAnswer(status: number, payload: unknown) {
