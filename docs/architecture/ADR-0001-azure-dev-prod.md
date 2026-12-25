@@ -2,6 +2,7 @@
 
 - Status: Proposed — Product Owner approval required
 - Date: 2026-11-24
+- Updated: 2026-12-24 to match the Bicep in `infra/azure` (#132)
 - Scope: One low-cost Azure environment for the Python API, Next.js web app, PostgreSQL, migrations, secrets, and observability
 - Repository: phuc-minu/Khondi
 
@@ -15,15 +16,15 @@ The repository is public and its workflow requires a planning/ADR gate before in
 
 Use one Azure Container Apps Consumption environment for the web, API, and migration job, with Azure Container Registry for immutable images. Do not deploy Redis or the background worker initially. The API handles supported work synchronously. Preserve the existing queue/worker interfaces so Redis and Arq can be added later without changing the hosting boundary. Use Azure Database for PostgreSQL Flexible Server as the system of record.
 
-Use one resource group and one Container Apps environment, named `rg-khondi` / `khondi`. This is a single shared environment for demo, development, and early production use. It must contain synthetic or low-risk data until a second environment is explicitly funded. PostgreSQL may stop outside an approved operating schedule; web/API scale to zero or one small replica according to availability needs.
+Use one resource group and one Container Apps environment, in a new dedicated resource group chosen at deployment; the environment is named `khondi-single` by default. This is a single shared environment for demo, development, and early production use. It must contain synthetic or low-risk data until a second environment is explicitly funded. PostgreSQL runs continuously; the web and API apps each keep one always-warm replica, with a maximum of one.
 
-Use a single primary region selected after confirming PostgreSQL Flexible Server, Container Apps, and GitHub OIDC availability. The default candidate is West US 2 or the owner's preferred nearby region; do not provision until the region and data-residency decision are approved.
+Use a single primary region, subject to confirming PostgreSQL Flexible Server, Container Apps, and GitHub OIDC availability. The region is West US 3 (Phoenix); do not provision until the region and data-residency decision are approved.
 
 Use Bicep rather than Terraform because the target is Azure-native, the repository is small, and Bicep supports subscription/resource-group deployment without adding a provider state backend. IaC must be generated only after Gate 1 approval.
 
 ## Target topology
 
-- Azure Container Registry: one registry per subscription or environment policy, immutable image tags using commit SHA.
+- Azure Container Registry: one registry per subscription or environment policy, workloads pin images by digest.
 - One Container Apps environment for all initial workloads.
 - Public web Container App with HTTPS ingress.
 - Internal API Container App; web calls API through an internal service URL where feasible.
@@ -40,10 +41,10 @@ Use Bicep rather than Terraform because the target is Azure-native, the reposito
 - PR workflow: lint, type checks, pytest/Vitest, integration/stack checks, Playwright when applicable, dependency and secret scans, Docker builds, Bicep lint/build, and IaC security scan.
 - Deployment is manual or protected by one GitHub environment reviewer; there is no unattended production deployment.
 - No Azure credentials, personal tokens, database passwords, or connection strings in Git, artifacts, logs, or PR text. `KHONDI_GITHUB_TOKEN` remains outside containers and documentation.
-- Immutable image references by commit SHA; revisions support traffic splitting and rollback.
-- Budget alerts at 50%, 75%, 90%, and 100% of approved monthly budgets; tags include `app=khondi`, `environment`, `owner`, `costCenter`, `managedBy=bicep`.
+- Immutable image references by digest; revisions support traffic splitting and rollback.
+- Actual-cost budget alerts at $35, $50, and $75 per month; alerts do not stop spending. Tags include `app=khondi`, `environment`, `owner`, `managedBy=bicep`, `budgetTarget=75-usd`.
 - PostgreSQL backups and point-in-time restore are enabled. Restore drills are required before PROD approval.
-- Health probes use existing `/healthz`, `/readyz`, `/api/healthz`, and API readiness checks. Migrations run before traffic promotion and are backward-compatible.
+- Deployed readiness probes use `/readyz` for the API and `/api/healthz` for the web app. Migrations run before traffic promotion and are backward-compatible.
 - Diagnostics routes remain disabled outside controlled DEV because the repository documents that they are unauthenticated.
 
 ## Alternatives considered
@@ -59,10 +60,10 @@ Use Bicep rather than Terraform because the target is Azure-native, the reposito
 Costs are estimates, not a quote, and depend on region, SKU, traffic, log volume, backup retention, egress, and discounts.
 
 - Approved target: stay below $100/month for the initial low-traffic workload.
-- Cost controls: smallest suitable PostgreSQL Flexible Server, scheduled stop/start when idle, one small Container Apps replica or scale-to-zero where safe, low log retention/ingestion, no WAF/Front Door, no HA, no geo-redundant DR, and no Redis cost initially; add it only after a reviewed workload and cost update.
-- Planning estimate: approximately $45–$95/month when PostgreSQL is stopped outside operating hours and traffic/log volume remain low. A continuously running database or managed Redis can exceed the budget and must trigger review before enablement.
+- Cost controls: smallest suitable PostgreSQL Flexible Server, one small always-warm Container Apps replica each for web and API, low log retention/ingestion, no WAF/Front Door, no HA, no geo-redundant DR, and no Redis cost initially; add it only after a reviewed workload and cost update.
+- Planning estimate: roughly $40/month at light load with the database running continuously, before AI, domain renewal, and tax. Adding managed Redis requires a reviewed cost update before enablement.
 - External provider, routing, LLM/API, domain, and egress charges are excluded and require separate budget monitoring.
-- PostgreSQL is the dominant predictable cost. Microsoft pricing pages show Flexible Server compute is hourly and storage/backup are separately metered; the pricing page also documents that stopping the server removes compute charges while stopped. Validate exact region/SKU in the Azure Pricing Calculator before approval.
+- PostgreSQL is the dominant predictable cost. Microsoft pricing pages show Flexible Server compute is hourly and storage/backup are separately metered. Validate exact region/SKU in the Azure Pricing Calculator before approval.
 
 ## Consequences
 
@@ -75,7 +76,7 @@ Positive:
 Tradeoffs:
 - Container Apps internal networking and private PostgreSQL access need validation in the selected region.
 - Synchronous execution limits long-running jobs and request concurrency; the future Redis/worker extension must preserve idempotency and retry safeguards.
-- Bicep modules and environment parameter files still need to be implemented and validated after approval.
+- The Bicep modules and foundation parameter file exist in `infra/azure`; they have not been validated against Azure.
 - A single-region initial design is not a full disaster-recovery solution.
 
 ## Approval required
@@ -83,7 +84,7 @@ Tradeoffs:
 Approve or revise:
 1. One Azure Container Apps environment + PostgreSQL Flexible Server as the baseline.
 2. Bicep as IaC.
-3. A hard monthly budget target below $100, with alerts and stop/start controls.
+3. A monthly budget target below $100, with alerts at $35, $50, and $75.
 4. Redis/Arq omitted initially, with the existing interfaces retained for a later addition.
-5. Initial region and operating schedule.
+5. West US 3 as the initial region, with one always-warm replica per app.
 6. The implementation may begin only after this ADR and the accompanying plan are explicitly approved.
