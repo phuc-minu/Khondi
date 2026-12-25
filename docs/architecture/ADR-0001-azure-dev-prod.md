@@ -16,7 +16,7 @@ The repository is public and its workflow requires a planning/ADR gate before in
 
 Use one Azure Container Apps Consumption environment for the web, API, and migration job, with Azure Container Registry for immutable images. Do not deploy Redis or the background worker initially. The API handles supported work synchronously. Preserve the existing queue/worker interfaces so Redis and Arq can be added later without changing the hosting boundary. Use Azure Database for PostgreSQL Flexible Server as the system of record.
 
-Use one resource group and one Container Apps environment, named `rg-khondi` / `khondi`. This is a single shared environment for demo, development, and early production use. It must contain synthetic or low-risk data until a second environment is explicitly funded. PostgreSQL runs continuously; the web and API apps each keep one always-warm replica, with a maximum of one.
+Use one resource group and one Container Apps environment, in a new dedicated resource group chosen at deployment; the environment is named `khondi-single` by default. This is a single shared environment for demo, development, and early production use. It must contain synthetic or low-risk data until a second environment is explicitly funded. PostgreSQL runs continuously; the web and API apps each keep one always-warm replica, with a maximum of one.
 
 Use a single primary region, subject to confirming PostgreSQL Flexible Server, Container Apps, and GitHub OIDC availability. The region is West US 3 (Phoenix); do not provision until the region and data-residency decision are approved.
 
@@ -24,7 +24,7 @@ Use Bicep rather than Terraform because the target is Azure-native, the reposito
 
 ## Target topology
 
-- Azure Container Registry: one registry per subscription or environment policy, immutable image tags using commit SHA.
+- Azure Container Registry: one registry per subscription or environment policy, workloads pin images by digest.
 - One Container Apps environment for all initial workloads.
 - Public web Container App with HTTPS ingress.
 - Internal API Container App; web calls API through an internal service URL where feasible.
@@ -41,10 +41,10 @@ Use Bicep rather than Terraform because the target is Azure-native, the reposito
 - PR workflow: lint, type checks, pytest/Vitest, integration/stack checks, Playwright when applicable, dependency and secret scans, Docker builds, Bicep lint/build, and IaC security scan.
 - Deployment is manual or protected by one GitHub environment reviewer; there is no unattended production deployment.
 - No Azure credentials, personal tokens, database passwords, or connection strings in Git, artifacts, logs, or PR text. `KHONDI_GITHUB_TOKEN` remains outside containers and documentation.
-- Immutable image references by commit SHA; revisions support traffic splitting and rollback.
+- Immutable image references by digest; revisions support traffic splitting and rollback.
 - Actual-cost budget alerts at $35, $50, and $75 per month; alerts do not stop spending. Tags include `app=khondi`, `environment`, `owner`, `managedBy=bicep`, `budgetTarget=75-usd`.
 - PostgreSQL backups and point-in-time restore are enabled. Restore drills are required before PROD approval.
-- Health probes use existing `/healthz`, `/readyz`, `/api/healthz`, and API readiness checks. Migrations run before traffic promotion and are backward-compatible.
+- Deployed readiness probes use `/readyz` for the API and `/api/healthz` for the web app. Migrations run before traffic promotion and are backward-compatible.
 - Diagnostics routes remain disabled outside controlled DEV because the repository documents that they are unauthenticated.
 
 ## Alternatives considered
@@ -76,7 +76,7 @@ Positive:
 Tradeoffs:
 - Container Apps internal networking and private PostgreSQL access need validation in the selected region.
 - Synchronous execution limits long-running jobs and request concurrency; the future Redis/worker extension must preserve idempotency and retry safeguards.
-- Bicep modules and environment parameter files still need to be implemented and validated after approval.
+- The Bicep modules and foundation parameter file exist in `infra/azure`; they have not been validated against Azure.
 - A single-region initial design is not a full disaster-recovery solution.
 
 ## Approval required
