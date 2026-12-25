@@ -22,30 +22,48 @@ The Bicep creates the `khondi` database but no database roles. Create them befor
 - The application role must be named `khondi_app`. Migrations 0002 and 0003 grant table access only to that name and skip the grant without an error if the role is missing.
 - The migration role owns the tables. The code does not fix its name; these steps use `khondi_migrate`.
 
-In `psql`, connect to the `khondi` database as the server administrator. `\password` prompts for each password, so none is written to a file or shell history:
+In `psql`, connect to the `khondi` database as the server administrator. Create the roles:
 
 ```sql
 CREATE ROLE khondi_migrate LOGIN;
 CREATE ROLE khondi_app LOGIN;
+```
+
+Set the passwords next. `\password` prompts for each one, so none is written to a file or shell history. Run each command on its own and answer both prompts before pasting anything else, or the prompt consumes the pasted lines:
+
+```sql
 \password khondi_migrate
+```
+
+```sql
 \password khondi_app
+```
+
+Then grant access:
+
+```sql
 GRANT CONNECT ON DATABASE khondi TO khondi_migrate, khondi_app;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT USAGE, CREATE ON SCHEMA public TO khondi_migrate;
 GRANT USAGE ON SCHEMA public TO khondi_app;
 ```
 
-Then reconnect as the migration role and set the default privileges for the tables and sequences it will create:
+Then reconnect as the migration role. This also prompts for a password, so run it on its own:
 
 ```sql
 \connect khondi khondi_migrate
+```
+
+Set the default privileges for the tables and sequences the migration role will create:
+
+```sql
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO khondi_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
   GRANT USAGE, SELECT ON SEQUENCES TO khondi_app;
 ```
 
-Store the `khondi_migrate` connection string as `migrations-database-url` and the `khondi_app` one as `database-url`.
+Store the `khondi_migrate` connection string as `migrations-database-url` and the `khondi_app` one as `database-url`. End both with `?sslmode=require`: the application turns on verified TLS only for that value and ignores other `sslmode` values.
 
 ### After each migration, before serving
 
