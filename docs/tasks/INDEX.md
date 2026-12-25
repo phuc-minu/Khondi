@@ -37,7 +37,7 @@ One line per task. Updated in the same commit as each handoff file. The PR label
 | [T0033](T0033-fast-options/) | Anywhere in under five seconds (epic #94, after T0032) | merged; repeat live timing run passed (10 of 10) | #125 (v1), #133 (v2), #143 (v3) | #129, #134, #138 (B1), #139 (B2), #140 (C), #145 (v3) | `36-timing-report-2.md` |
 | [T0031](T0031-destination-options/) | Five destination options (epic #94, after T0030) | merged (re-run: budget-anchoring defect, follow-up needed) | #118 (spec v1) | [Draft PR](https://github.com/phuc-minu/Khondi/pulls?q=is%3Apr+head%3Acodex%2FT0031-destination-options) | `05-merge-record.md` |
 | [T0032](T0032-prompt-v4/) | Estimates must not anchor to the budget (prompt v4) (epic #94) | merged | #124 (spec v1) | #126 | `05-merge-record.md` |
-| [T0034](T0034-azure-launch/) | Azure launch Bicep draft | merged | owner chat instructions (no spec PR) | #128, #141 | `06-merge-record.md`, `10-merge-record.md` |
+| [T0034](T0034-azure-launch/) | Azure launch Bicep draft | merged | owner chat instructions (no spec PR) | #128, #141, #144 | `06-merge-record.md`, `10-merge-record.md` |
 | [T0035](T0035-affordable-first/) | Show affordable places first (epic #94) | merged | #143 (spec v1) | [Draft PR](https://github.com/phuc-minu/Khondi/pulls?q=is%3Apr+head%3Acodex%2FT0035-affordable-first) | `05-merge-record.md` |
 
 States: `awaiting-plan-approval`, `in-progress`, `needs-claude-review`, `needs-rework`, `ready-to-merge`, `needs-owner-approval`, `blocked`, `merged`, `cancelled`. An issue is closed only after its PR merged and the post-merge `e2e` job on `main` passed. Older task folders may say `ready-for-phil`; that state was retired on 2026-11-23 ([D0001](../decisions/D0001-claude-merges-code.md)).
