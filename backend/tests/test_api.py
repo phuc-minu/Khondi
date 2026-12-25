@@ -1,11 +1,14 @@
 import asyncio
 import sys
 import traceback
+from decimal import Decimal
 
 import asyncpg
+import httpx
 import pytest
 from fastapi import Response
 from fastapi.testclient import TestClient
+from openai import AsyncOpenAI
 from pydantic import SecretStr
 from redis.asyncio import Redis
 
@@ -18,6 +21,34 @@ def test_healthz() -> None:
     response = TestClient(app).get("/healthz")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_openai_startup_loads_raw_responses_without_network(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unexpected_request(_request: httpx.Request) -> httpx.Response:
+        pytest.fail("startup must not send an OpenAI request")
+
+    settings = Settings(
+        ENVIRONMENT="ci",
+        DATABASE_URL=SecretStr("postgresql://localhost/test"),
+        ESTIMATE_PROVIDER="openai",
+        ESTIMATE_MODEL="gpt-6-luna",
+        ESTIMATE_PRICE_INPUT_PER_MTOK_USD=Decimal("0.10"),
+        ESTIMATE_PRICE_OUTPUT_PER_MTOK_USD=Decimal("0.50"),
+    )
+    client = AsyncOpenAI(
+        api_key="synthetic",
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(unexpected_request)),
+    )
+    monkeypatch.setattr(main, "get_settings", lambda: settings)
+    monkeypatch.setattr(main, "make_openai_client", lambda: client)
+
+    assert "responses" not in vars(client)
+    with TestClient(app):
+        resource = vars(client).get("responses")
+        assert resource is not None, "OpenAI Responses must be loaded before serving"
+        assert "with_raw_response" in vars(resource)
 
 
 def test_invalid_database_url_traceback_does_not_include_secret() -> None:

@@ -38,3 +38,39 @@
 .costs .breakdown { background: var(--color-surface-subtle); }
 .breakdown p { margin-block: 0 var(--space-2); }
 .breakdown h3, .breakdown ul { margin-block: 0 var(--space-1); }
+
+.travelNote {
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-subtle);
+}
+
+.options > .anywhereCard {
+  padding: 0;
+  border-radius: var(--radius-sm);
+}
+
+.place {
+  display: grid;
+  gap: var(--space-1);
+  width: 100%;
+  padding: var(--space-3);
+  border: 0;
+  border-radius: inherit;
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.place > strong {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.anywhereCard [role="status"] p,
+.anywhereCard [role="alert"],
+.anywhereCard > div:last-child:not([role="status"]) {
+  margin-inline: var(--space-3);
+  margin-block-end: var(--space-3);
+}

@@ -12,7 +12,7 @@ from khondi_api.estimates.anthropic import AnthropicEstimateProvider
 from khondi_api.estimates.prompt import SYSTEM_PROMPT, output_schema
 from khondi_api.estimates.schemas import EstimateInput, ProviderFailure, ProviderSuccess
 
-MODEL = "claude-haiku-5-5"
+MODEL = "claude-sonnet-5-5"
 
 
 def synthetic_message(text: str, stop: str) -> dict[str, object]:

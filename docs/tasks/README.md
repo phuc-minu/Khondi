@@ -1,6 +1,6 @@
 # Task handoffs
 
-Every piece of work in Khondi is a **task**. Product questions can be handed to ChatGPT Product Manager without bypassing Phil's approvals. Each task has its own folder here, and every handoff between Phil, Claude and Codex is saved in that folder as a numbered, dated Markdown file. The folder is the audit trail: anyone can open it later and read, in order, what was asked, who approved it, what was built, what review found, and how it was merged and verified.
+Every piece of work in Khondi is a **task**. User-visible changes start with the Codex Product Manager, without bypassing Phil's approvals. Each task has its own folder here, and every handoff between Phil, Claude and Codex is saved in that folder as a numbered, dated Markdown file. The folder is the audit trail: anyone can open it later and read, in order, what was asked, who approved it, what was built, what review found, and how it was merged and verified.
 
 GitHub labels show **whose turn it is right now**. The task folder shows **everything that happened**. Neither agent remembers anything between sessions, so the folder is also how each agent picks up where the last one stopped.
 
@@ -20,7 +20,7 @@ Since 2026-11-23 the **Merge** rule above applies to the whole project, not only
 
 | Step | Who | Writes | Then |
 | --- | --- | --- | --- |
-| 0. Product clarification (only when needed) | Claude or Codex requests ChatGPT Product Manager review using an issue comment or a new numbered `NN-product-review.md` | ChatGPT recommends updated requirements and returns the outcome to Claude; scope changes return to Gate 1 |
+| 0. Product review (user-visible changes, or an open product question) | Codex Product Manager, in its own session started by Claude | User story, acceptance criteria, priority and open questions, as an issue comment or `NN-product-response.md` | Returns it to Claude for the spec; scope changes return to Gate 1 |
 | 1. Spec | Claude | `01-spec.md` in a spec PR | Asks Phil to approve the spec |
 | 2. Plan approval (Gate 1) | Phil | Approves by merging the spec PR | Starts Codex with the kickoff prompt |
 | 3. Implementation | Codex | `02-approval.md`, code, tests, `03-codex-handoff.md` | Opens a draft PR, label `needs-claude-review` |
@@ -68,14 +68,14 @@ docs/tasks/
     07-merge-record.md       Claude's Gate 2 merge record
 ```
 
-## ChatGPT Product Manager handoff (optional, blocking when requested)
+## Product Manager handoff
 
-Use this handoff **only** for unresolved user value, product scope, acceptance criteria, priority, UX tradeoffs or product-risk questions—not ordinary code-review findings. Claude or Codex writes the next numbered append-only `NN-product-review.md` using [`_templates/product-review.md`](_templates/product-review.md) on the relevant task/spec branch. If no branch exists, post the complete template content as a GitHub issue comment and link it in the next spec; do not create an empty/false handoff file.
+Required before the spec for every **user-visible change** (anything that changes what travellers see or can do), and for later questions about user value, scope, acceptance criteria, priority or UX tradeoffs ([D0002](../decisions/D0002-codex-product-manager.md)). Bug fixes that restore approved behaviour, refactoring, tests, infrastructure and docs skip it, and ordinary code-review findings never use it. Claude writes the request from [`_templates/product-review.md`](_templates/product-review.md): as an issue comment when no task branch exists, otherwise as the next numbered append-only `NN-product-review.md`. Do not create an empty or false handoff file.
 
-1. Link the source issue, exact spec/ADR version, what changed and the specific decision needed. Set `state:needs-product-review` **on the issue**; preserve existing implementation-PR `state:` labels so the code review/QA state is not lost. Update `INDEX.md` when a handoff file is added, in the same commit.
-2. Start a ChatGPT Product Manager session manually and supply the issue/PR or task-file URL using the [kickoff prompt](_templates/prompts.md). **GitHub labels and @mentions do not automatically deliver messages to ChatGPT**, and no unattended connector is configured.
-3. ChatGPT reviews the actual linked source, suggests user stories/acceptance criteria, records a GitHub issue comment or the next numbered append-only `NN-product-response.md` on the task branch, and links it back to the request. It may recommend a decision, but **cannot approve for Phil**.
-4. Claude revises the spec or ADR in a new proposed version as needed and requests **Phil's Gate 1 approval** for any material scope/architecture changes. Codex must stop impacted implementation while product review is unresolved. Clear the issue's `state:needs-product-review` after an auditable response and update task status without changing unrelated PR labels.
+1. Link the source issue, the owner's request in their own words, any existing spec/ADR version, and the decision needed. Set `state:needs-product-review` **on the issue**; preserve existing implementation-PR `state:` labels so the code review/QA state is not lost. Update `INDEX.md` when a handoff file is added, in the same commit.
+2. Claude starts a new Codex session for the Product Manager, using the [kickoff prompt](_templates/prompts.md). It must not be the session that implements the same task. **GitHub labels and @mentions do not start it.** If Claude cannot start one, it tells Phil instead of skipping the review.
+3. The Product Manager reviews the actual linked source, writes the user stories and acceptance criteria, records them in a GitHub issue comment or the next numbered append-only `NN-product-response.md` on the task branch, and links back to the request. It may recommend a decision, but **cannot approve for Phil**.
+4. Claude writes or revises the spec, links the product response in it, and sends Phil **one Gate 1 request** covering the story, the spec and any open questions. Codex must stop impacted implementation while product review is unresolved. Clear the issue's `state:needs-product-review` after an auditable response and update task status without changing unrelated PR labels.
 5. If the Product Owner has already decided, preserve that decision and escalate conflicting proposals instead of silently reversing it. Do not allow a product review to skip Claude architecture/security review, Senior QA, the Claude merge gate, or separate Azure permissions.
 
 The product-review label is a **routing flag on issues**, not an authorization or proof that a model ran. If the issue already has a `state:` label, coordinate state transitions explicitly rather than silently replacing authoritative approval states.
@@ -104,7 +104,7 @@ Exactly one `state:` label is on a task PR at any time. Whoever finishes a step 
 | `state:ready-to-merge` | Claude review and QA passed on the head SHA; merge gate being completed | Claude (merging) |
 | `state:needs-owner-approval` | A hard-boundary item needs Phil's explicit approval; this is not a code review | Phil |
 | `state:blocked` | Waiting on a decision or outside fix; reason in the latest handoff file | Whoever the handoff file names (Claude, or Phil for scope and hard-boundary questions) |
-| `state:needs-product-review` | Product question on an issue; implementation PR maintains its current QA label | ChatGPT Product Manager, initiated manually |
+| `state:needs-product-review` | Product review pending on an issue; implementation PR maintains its current QA label | Codex Product Manager, started by Claude |
 
 The labels are defined in [`.github/labels.json`](../../.github/labels.json) and created by the `Sync labels` workflow.
 
@@ -112,7 +112,7 @@ The labels are defined in [`.github/labels.json`](../../.github/labels.json) and
 
 Claude and Codex are not wired to each other automatically. A handoff starts in one of these ways:
 
-- **Claude/Codex → ChatGPT Product Manager (when product scope is unclear):** Post a source-linked handoff on the issue or branch, set the issue's `state:needs-product-review` and manually open the Product Manager session using the prompt below. A label alone does not launch ChatGPT.
+- **Claude → Codex Product Manager (user-visible changes and product questions):** Post a source-linked handoff on the issue or branch, set the issue's `state:needs-product-review`, and start a separate Codex session with the prompt in [`_templates/prompts.md`](_templates/prompts.md). A label alone starts nothing.
 - **Phil → Codex (after Gate 1):** Phil pastes the Codex kickoff prompt from [`_templates/prompts.md`](_templates/prompts.md) into Codex.
 - **Codex → Claude:** Codex sets `state:needs-claude-review`. Claude, watching the PR from the Khondi project, picks it up. If no Claude session is watching, Phil pastes the Claude review prompt.
 - **Claude → Codex (rework):** Claude sets `state:needs-rework` and posts a PR comment linking the review file. If the Codex GitHub integration is enabled on this repository, the comment starts with `@codex` so Codex picks it up; otherwise Phil pastes the Codex rework prompt.

@@ -9,7 +9,7 @@ Read `AGENTS.md` and `docs/ai-workflow.md` before any architecture or review tas
 Always use `KHONDI_GITHUB_TOKEN` for GitHub API access (`GH_TOKEN="$KHONDI_GITHUB_TOKEN"`), never personal tokens.
 
 ## Architect: before code
-- Begin from ChatGPT Product Manager's approved GitHub issue/PRD; clarify conflicts instead of silently changing product requirements.
+- For user-visible changes, begin from the Codex Product Manager's user story and acceptance criteria, and link them in the spec. Never request Gate 1 without them; clarify conflicts instead of silently changing product requirements.
 - Produce a versioned ADR: context, decision drivers, alternatives, chosen option, diagrams/flows, failure handling, security/privacy, cost, and rejected tradeoffs.
 - Produce an implementation plan with module boundaries, API/contracts, dependencies, rollout, rollback, tests, CI gates, and PR-sized increments.
 - Confirm Python/FastAPI candidate, Next.js/TypeScript, PostgreSQL; OSM+ORS interfaces and New Orleans evaluation cases.

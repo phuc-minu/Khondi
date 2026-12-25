@@ -1,10 +1,15 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
+import { useAuth } from "@clerk/nextjs";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
-  budgetError, estimateRequest, fieldErrors, unavailable, upstreamAnswer,
-  type BudgetError, type BudgetEstimate, type BudgetOption,
+  budgetError, estimateRequest, failureMessage, fieldErrors, unavailable, upstreamAnswer,
+  type BudgetError, type BudgetEstimate,
 } from "../lib/budget-estimate";
+import { anywhereReportAnswer, type AnywhereReport } from "../lib/anywhere";
+import { resolveReportSession } from "../lib/anywhere-session";
+import { AnywhereResults } from "./AnywhereResults";
+import { budgetDifference, EstimateDetails } from "./BudgetEstimateDetails";
 import { formatUsdCents } from "../lib/money";
 import { LinkButton } from "./LinkButton";
 import buttons from "./LinkButton.module.css";
@@ -21,65 +26,6 @@ const fields = {
   budget_usd: { label: "Your total budget (USD)", type: "number", initial: "" },
 } as const;
 const fieldNames = ["origin", "destination", "start_date", "end_date", "adults", "children", "budget_usd"] as const;
-
-function budgetDifference(estimate: BudgetOption) {
-  const difference = formatUsdCents(Math.abs(estimate.difference_cents));
-  return estimate.status === "on" ? "On budget" : `${estimate.status === "under" ? "Under" : "Over"} budget by ${difference}`;
-}
-
-function EstimateDetails({ estimate }: { estimate: BudgetOption }) {
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  return (
-    <>
-      <table className={styles.costs}>
-        <caption>Estimated trip costs</caption>
-        <thead><tr><th scope="col">Category</th><th scope="col">Amount</th><th scope="col">Basis</th></tr></thead>
-        <tbody>
-          {estimate.lines.map((line, index) => {
-            const id = `budget-breakdown-${index}`;
-            const open = Boolean(expanded[line.category]);
-            return (
-              <Fragment key={line.category}>
-                <tr>
-                  <th scope="row">{line.category}</th>
-                  <td>{formatUsdCents(line.amount_cents)}</td>
-                  <td>
-                    {line.basis}
-                    <button type="button" className={styles.disclosure} aria-label={`Breakdown for ${line.category}`}
-                      aria-controls={id} aria-expanded={open}
-                      onClick={() => setExpanded({ ...expanded, [line.category]: !open })}>
-                      Breakdown
-                    </button>
-                  </td>
-                </tr>
-                <tr id={id} hidden={!open}>
-                  <td colSpan={3} className={styles.breakdown}>
-                    <p>{line.explanation}</p>
-                    <h3>Illustrative breakdown</h3>
-                    <ul>{line.breakdown.map((item, itemIndex) => (
-                      <li key={itemIndex}>{item.label} <strong>{formatUsdCents(item.amount_cents)}</strong></li>
-                    ))}</ul>
-                  </td>
-                </tr>
-              </Fragment>
-            );
-          })}
-        </tbody>
-        <tfoot>
-          <tr><th scope="row">Estimated trip total</th><td>{formatUsdCents(estimate.total_cents)}</td><td>{estimate.label}</td></tr>
-        </tfoot>
-      </table>
-      <p><strong>{budgetDifference(estimate)}</strong></p>
-      <h3>Assumptions</h3>
-      <ul>{estimate.assumptions.map((text, index) => <li key={index}>{text}</li>)}</ul>
-      <h3>Not included</h3>
-      <ul>
-        {estimate.not_included.map((text, index) => <li key={index}>{text}</li>)}
-        <li>Check official sources for visa, health and safety information.</li>
-      </ul>
-    </>
-  );
-}
 
 function EstimateReport({ result, onChangeTrip }: { result: BudgetEstimate; onChangeTrip: () => void }) {
   const [selected, setSelected] = useState<number>();
@@ -121,32 +67,24 @@ function EstimateReport({ result, onChangeTrip }: { result: BudgetEstimate; onCh
   </>;
 }
 
-function failureMessage(error: BudgetError) {
-  switch (error.code) {
-    case "unauthenticated": return "Your session has ended. Sign in again to get your estimate.";
-    case "invalid_input": return "Check the trip details.";
-    case "limit_reached": return error.reason === "daily"
-      ? "You've reached today's estimate limit."
-      : "An estimate is already running. Wait for it to finish, then try again.";
-    case "provider_unavailable": return error.reason === "paused"
-      ? "Estimates are paused for now. Please try again later."
-      : unavailable.message;
-    case "auth_not_configured": return unavailable.message;
-    case "estimate_incomplete": return "We couldn't complete this estimate.";
-  }
-}
+type ReportRequest = { sessionId: string | undefined; controller: AbortController };
+type ReportOutcome = { report: AnywhereReport; sessionId: string | undefined };
 
-export function BudgetPlanner(): React.ReactElement {
+export function BudgetPlanner({ useAnywhere }: { useAnywhere: boolean }): React.ReactElement {
+  const { sessionId } = useAuth();
   const [values, setValues] = useState<Record<(typeof fieldNames)[number], string>>({
     origin: fields.origin.initial, destination: fields.destination.initial,
     start_date: fields.start_date.initial, end_date: fields.end_date.initial,
     adults: fields.adults.initial, children: fields.children.initial, budget_usd: fields.budget_usd.initial,
   });
   const [pending, setPending] = useState(false);
-  const [outcome, setOutcome] = useState<BudgetEstimate | BudgetError>();
+  const [outcome, setOutcome] = useState<BudgetEstimate | BudgetError | ReportOutcome>();
+  const pendingReport = useRef<ReportRequest>(null);
   const notice = useRef<HTMLParagraphElement>(null);
   const originInput = useRef<HTMLInputElement>(null);
   const result = outcome && "options" in outcome ? outcome : undefined;
+  const report = outcome && "report" in outcome && resolveReportSession(outcome.sessionId, sessionId) !== null
+    ? outcome.report : undefined;
   const error = outcome && "code" in outcome ? outcome : undefined;
   const retry = error && (
     error.code === "estimate_incomplete" || error.code === "auth_not_configured" ||
@@ -156,6 +94,33 @@ export function BudgetPlanner(): React.ReactElement {
   useEffect(() => {
     if (error) notice.current?.focus();
   }, [error]);
+
+  useEffect(() => {
+    const request = pendingReport.current;
+    if (request) {
+      const next = resolveReportSession(request.sessionId, sessionId);
+      if (next === null) {
+        request.controller.abort();
+        pendingReport.current = null;
+        setPending(false);
+      } else {
+        request.sessionId = next;
+      }
+    }
+    setOutcome((current) => {
+      if (!current || !("report" in current)) return current;
+      const next = resolveReportSession(current.sessionId, sessionId);
+      if (next === null) return undefined;
+      return next === current.sessionId ? current : { ...current, sessionId: next };
+    });
+  }, [sessionId]);
+
+  useEffect(() => () => pendingReport.current?.controller.abort(), []);
+
+  function changeTrip() {
+    setOutcome(undefined);
+    requestAnimationFrame(() => originInput.current?.focus());
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -169,20 +134,37 @@ export function BudgetPlanner(): React.ReactElement {
       return;
     }
 
+    const anywhere = useAnywhere && trip.data.destination === null;
+    if (anywhere && sessionId === null) {
+      setOutcome({ code: "unauthenticated", message: "Sign in to get an estimate." });
+      return;
+    }
+
     setOutcome(undefined);
     setPending(true);
+    const request = anywhere ? { sessionId: sessionId ?? undefined, controller: new AbortController() } : undefined;
+    if (request) pendingReport.current = request;
+    const controller = request?.controller;
     try {
-      const response = await fetch("/api/budget", {
+      const response = await fetch(anywhere ? "/api/budget/anywhere" : "/api/budget", {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(trip.data),
+        signal: controller?.signal,
       });
       const payload: unknown = await response.json();
       const localError = response.status === 422 ? budgetError.safeParse(payload).data : undefined;
-      setOutcome(upstreamAnswer(response.status, payload) ?? (localError?.code === "invalid_input" ? localError : unavailable));
+      if (controller?.signal.aborted) return;
+      const answer = anywhere ? anywhereReportAnswer(response.status, payload) : upstreamAnswer(response.status, payload);
+      setOutcome(answer && "report_token" in answer ? { report: answer, sessionId: request?.sessionId } :
+        answer ?? (localError?.code === "invalid_input" ? localError : unavailable));
     } catch (failure) {
+      if (controller?.signal.aborted) return;
       if (!(failure instanceof TypeError || failure instanceof SyntaxError)) throw failure;
       setOutcome(unavailable);
     } finally {
-      setPending(false);
+      if (!controller?.signal.aborted) {
+        pendingReport.current = null;
+        setPending(false);
+      }
     }
   }
 
@@ -191,7 +173,7 @@ export function BudgetPlanner(): React.ReactElement {
       <h1>Get an AI trip estimate</h1>
       <div className={shared.starter}>
         <p className="visually-hidden" role="status">{pending ? "Getting your estimate…" : ""}</p>
-        <form hidden={Boolean(result)} aria-busy={pending} noValidate autoComplete="off" onSubmit={submit}>
+        <form hidden={Boolean(result || report)} aria-busy={pending} noValidate autoComplete="off" onSubmit={submit}>
           {error && <p ref={notice} tabIndex={-1} role="alert" className={shared.error}>
             {failureMessage(error)}
             {error.code === "invalid_input" && <span className="visually-hidden">
@@ -222,10 +204,9 @@ export function BudgetPlanner(): React.ReactElement {
             </div>
           </fieldset>
         </form>
-        {result && <EstimateReport result={result} onChangeTrip={() => {
-          setOutcome(undefined);
-          requestAnimationFrame(() => originInput.current?.focus());
-        }} />}
+        {result && <EstimateReport result={result} onChangeTrip={changeTrip} />}
+        {report && <AnywhereResults key={report.report_id} report={report} onChangeTrip={changeTrip}
+          onSessionExpired={setOutcome} />}
       </div>
       <noscript><p>JavaScript is required to get an estimate.</p></noscript>
     </article>

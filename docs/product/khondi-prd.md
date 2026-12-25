@@ -54,7 +54,7 @@ Start with 30 New Orleans-focused cases: closures/unknown hours, geography traps
 Verified itinerary completion rate; critical violation rate; factual grounding accuracy; time-to-first-plan p50/p95; cost per plan; itinerary edit/save rate; user trust/clarity feedback. Future deal/commerce metrics: complete trip search completion, qualified referrals and conversion without influencing organic ranking.
 
 ## Decisions / constraints
-Confirmed: Python backend, PostgreSQL, Next.js/React/TypeScript; OpenStreetMap/OpenRouteService first through provider interfaces; New Orleans demo; intended private GitHub repo. **Customer-facing runtime LLM remains provider-neutral** and must be selected by eval; Claude owns architecture/code review and Senior QA roles, Codex implements, ChatGPT acts as Product Manager, Senior Designer uses authorized OpenAI image generation for visual concepts when available.
+Confirmed: Python backend, PostgreSQL, Next.js/React/TypeScript; OpenStreetMap/OpenRouteService first through provider interfaces; New Orleans demo; intended private GitHub repo. **Customer-facing runtime LLM remains provider-neutral** and must be selected by eval; Claude owns architecture/code review and Senior QA roles, Codex implements and, in separate sessions, acts as Product Manager ([D0002](../decisions/D0002-codex-product-manager.md)), Senior Designer uses authorized OpenAI image generation for visual concepts when available.
 
 ## Open questions for Product Owner / Claude ADR
 - Confirm minimum five-day reference trip and whether initial flow requires authentication or a demo user.

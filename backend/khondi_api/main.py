@@ -17,16 +17,18 @@ from starlette.routing import Route
 
 from khondi_api import diagnostics
 from khondi_api.connections import postgres_options
+from khondi_api.estimates import anywhere_routes
 from khondi_api.estimates import routes as estimate_routes
 from khondi_api.estimates.anthropic import make_anthropic_client
 from khondi_api.estimates.attempt import EstimateError
-from khondi_api.estimates.openai import make_openai_client
+from khondi_api.estimates.openai import make_openai_client, prepare_openai_responses
 from khondi_api.settings import get_settings
 from khondi_api.telemetry import setup_telemetry
 
 app = FastAPI()
 app.include_router(diagnostics.router)
 app.include_router(estimate_routes.router)
+app.include_router(anywhere_routes.router)
 app.add_exception_handler(EstimateError, estimate_routes.estimate_error)
 DEPENDENCY_TIMEOUT_SECONDS = 2.0
 # Compose polls these every few seconds; tracing or logging them would bury real requests.
@@ -84,7 +86,9 @@ async def load_settings() -> None:
     if settings.ESTIMATE_PROVIDER == "anthropic":
         app.state.estimate_client = make_anthropic_client()
     elif settings.ESTIMATE_PROVIDER == "openai":
-        app.state.estimate_client = make_openai_client()
+        client = make_openai_client()
+        prepare_openai_responses(client)
+        app.state.estimate_client = client
 
 
 @app.on_event("shutdown")

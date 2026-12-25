@@ -18,7 +18,7 @@ const accountMiddleware = clerkMiddleware(async (auth, request) => {
 
 export function middleware(request: NextRequest, event: NextFetchEvent) {
   if (!process.env.CLERK_PUBLISHABLE_KEY?.trim() || !process.env.CLERK_SECRET_KEY?.trim()) {
-    if (request.nextUrl.pathname === "/api/budget") {
+    if (["/api/budget", "/api/budget/anywhere", "/api/budget/anywhere/detail"].includes(request.nextUrl.pathname)) {
       return NextResponse.json({ code: "auth_not_configured", message: "Sign-in is not configured." }, {
         status: 503, headers: { "Cache-Control": "no-store" },
       });
@@ -31,4 +31,4 @@ export function middleware(request: NextRequest, event: NextFetchEvent) {
   return accountMiddleware(request, event);
 }
 
-export const config = { matcher: ["/", "/login/:path*", "/home", "/budget", "/api/budget"] };
+export const config = { matcher: ["/", "/login/:path*", "/home", "/budget", "/api/budget", "/api/budget/anywhere", "/api/budget/anywhere/detail"] };

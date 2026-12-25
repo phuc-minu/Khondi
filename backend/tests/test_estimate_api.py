@@ -778,9 +778,15 @@ def test_provider_result_and_settlement(
 def test_estimate_migration_roundtrip(database: str) -> None:
     config = alembic_config()
     command.downgrade(config, "0001_baseline")
-    for table in ("estimate_usage", "estimate_inflight", "estimate_spend", "estimate_reservation"):
+    for table in (
+        "estimate_usage",
+        "estimate_inflight",
+        "estimate_spend",
+        "estimate_reservation",
+        "anywhere_claim",
+    ):
         assert asyncio.run(fetch_value(database, f"SELECT to_regclass('{table}')")) is None
     command.upgrade(config, "head")
     assert asyncio.run(fetch_value(database, "SELECT version_num FROM alembic_version")) == (
-        "0002_estimate_limits"
+        "0003_anywhere_claims"
     )

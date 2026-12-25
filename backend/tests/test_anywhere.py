@@ -100,11 +100,11 @@ def test_selection_uses_original_index_and_disallows_client_prices() -> None:
     listing = AnywhereList.from_estimate(sample().estimate)
     report = listing.report(uuid4(), 320_000)
     first = report.options[0]
-    selection = DetailSelection(report_id=report.report_id, option_index=first.option_index)
+    selection = DetailSelection(report_token="signed-report", option_index=first.option_index)
     assert selection.option_index != 0
     assert listing.options[selection.option_index].destination == first.destination
     for index in (-1, 5, True, "0"):
         with pytest.raises(ValidationError):
-            DetailSelection.model_validate({"report_id": report.report_id, "option_index": index})
+            DetailSelection.model_validate({"report_token": "signed-report", "option_index": index})
     with pytest.raises(ValidationError):
         DetailSelection.model_validate({**selection.model_dump(), "total_cents": 1})
