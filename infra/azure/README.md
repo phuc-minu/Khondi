@@ -19,7 +19,7 @@ Use only synthetic values for a local build-params check. The compiled parameter
 
 The Bicep creates the `khondi` database but no database roles. Create them before the migration job runs, or the application will not get the access it needs. They mirror `infra/postgres/init/10-app-role.sh`.
 
-- The application role must be named `khondi_app`. Migration 0002 grants table access only to that name and skips the grant without an error if the role is missing.
+- The application role must be named `khondi_app`. Migrations 0002 and 0003 grant table access only to that name and skip the grant without an error if the role is missing.
 - The migration role owns the tables. The code does not fix its name; these steps use `khondi_migrate`.
 
 In `psql`, connect to the `khondi` database as the server administrator. `\password` prompts for each password, so none is written to a file or shell history:
