@@ -15,7 +15,7 @@ export default function BudgetPage(): React.ReactElement {
       afterSignOutUrl="/login"
       {...clientOptions}
     >
-      <BudgetPlanner />
+      <BudgetPlanner useAnywhere={process.env.ESTIMATE_PROVIDER !== "anthropic"} />
     </ClerkProvider>
   );
 }

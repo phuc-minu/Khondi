@@ -11,8 +11,11 @@ test("account routes fail closed without a session cookie in the site shell @key
   }
 });
 
-test("budget API fails closed with JSON @keyless", async ({ request }) => {
-  const response = await request.post("/api/budget", { data: "broken" });
-  expect(response.status()).toBe(503);
-  expect(await response.json()).toMatchObject({ code: "auth_not_configured" });
-});
+for (const path of ["/api/budget", "/api/budget/anywhere", "/api/budget/anywhere/detail"]) {
+  test(`${path} fails closed with JSON @keyless`, async ({ request }) => {
+    const response = await request.post(path, { data: "broken" });
+    expect(response.status()).toBe(503);
+    expect(response.headers()["cache-control"]).toBe("no-store");
+    await expect(response.json()).resolves.toMatchObject({ code: "auth_not_configured" });
+  });
+}

@@ -188,8 +188,11 @@ signedInTest("opens five destination ideas and returns to the same trip without 
       await expect(card.getByRole("button", { name: option.destination })).toBeVisible();
       await expect(card).toContainText(option.summary);
       await expect(card).toContainText(formatUsdCents(option.total_cents));
-      await expect(card).toContainText(option.label);
+
     }
+    const disclosure = page.getByRole("note");
+    await expect(disclosure).toContainText(estimates.options[0].label);
+    await expect(disclosure).toContainText("Check official sources for visa, health and safety information.");
     await expect(cards.first()).toContainText("On budget");
     await expect(cards.nth(1)).toContainText("Over budget by $50");
     await expect(cards.nth(2)).toContainText("Under budget by $100");
