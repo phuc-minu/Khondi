@@ -33,7 +33,7 @@ Time runs from the form's submit event until all five cards are painted, enabled
 - **Spend:** $0.005803 on Khondi's ledger, from 1,275 to 7,078 microdollars, with nothing left reserved. This includes the full $0.00121 kept for the failed attempt, whose usage was not reported.
 
 ## What failed
-Case 01 was the first estimate after the API restarted. The API stops at 4,000 ms in total; about 0.14 s was used before the provider call, so the call was cut off after 3,863 ms. The answer might have arrived inside five seconds, but the run cannot show that. A cold provider connection may have contributed; that is not proven.
+Case 01 was the first estimate after the API restarted. The API stops at 4,000 ms in total; about 0.14 s was used before the provider call, so the call was cut off after 3,863 ms. The answer might have arrived inside five seconds, but the run cannot show that. A cold provider connection is unlikely to explain much: connections opened from the API container afterwards took a median of 38 ms (10 tries, no AI call).
 
 Cases 02 and 03 took 3,516 and 3,862 ms on the server, so ordinary requests also run close to the limit. Nearly all the time is the provider generating about 320 output tokens. The browser added roughly 40 to 100 ms.
 
