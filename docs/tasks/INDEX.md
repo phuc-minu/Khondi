@@ -39,5 +39,6 @@ One line per task. Updated in the same commit as each handoff file. The PR label
 | [T0032](T0032-prompt-v4/) | Estimates must not anchor to the budget (prompt v4) (epic #94) | merged | #124 (spec v1) | #126 | `05-merge-record.md` |
 | [T0034](T0034-azure-launch/) | Azure launch Bicep draft | merged | owner chat instructions (no spec PR) | #128, #141, #144 | `06-merge-record.md`, `10-merge-record.md` |
 | [T0035](T0035-affordable-first/) | Show affordable places first (epic #94) | awaiting-plan-approval | #143 (spec v1) | – | `01-spec.md` |
+| [T0036](T0036-private-database/) | Private database network | awaiting-plan-approval | #146 (spec v1) | – | `01-spec.md` |
 
 States: `awaiting-plan-approval`, `in-progress`, `needs-claude-review`, `needs-rework`, `ready-to-merge`, `needs-owner-approval`, `blocked`, `merged`, `cancelled`. An issue is closed only after its PR merged and the post-merge `e2e` job on `main` passed. Older task folders may say `ready-for-phil`; that state was retired on 2026-11-23 ([D0001](../decisions/D0001-claude-merges-code.md)).
