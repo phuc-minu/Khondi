@@ -512,7 +512,7 @@ def test_anywhere_options_are_ranked_and_count_as_one_estimate(
             body = response.json()
             options = body["options"]
             totals = [option["total_cents"] for option in options]
-            assert totals == [300000, 305000, 290000, 280000, 320000]
+            assert totals == [280000, 290000, 300000, 305000, 320000]
             assert len({option["destination"] for option in options}) == 5
             for option in options:
                 assert option["summary"]

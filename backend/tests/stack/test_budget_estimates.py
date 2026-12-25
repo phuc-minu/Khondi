@@ -82,10 +82,17 @@ def test_authenticated_fixture_accounts_for_spend_and_rejects_denied_requests(
             if status == 200:
                 estimate = BudgetEstimate.model_validate_json(response.content)
                 first = estimate.options[0]
-                assert first.total_cents == 300_000 and first.status == "on"
                 if destination:
+                    assert first.total_cents == 300_000 and first.status == "on"
                     assert [option.destination for option in estimate.options] == [destination]
                 else:
+                    assert [option.total_cents for option in estimate.options] == [
+                        280_000,
+                        290_000,
+                        300_000,
+                        305_000,
+                        320_000,
+                    ]
                     assert len({option.destination for option in estimate.options}) == 5
                 provider_trace = trace_id
             else:

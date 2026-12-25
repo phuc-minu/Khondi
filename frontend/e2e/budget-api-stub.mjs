@@ -87,5 +87,5 @@ function compare(option, budget) {
 }
 
 function byBudget(a, b) {
-  return Math.abs(a.difference_cents) - Math.abs(b.difference_cents) || a.total_cents - b.total_cents;
+  return Number(a.difference_cents < 0) - Number(b.difference_cents < 0) || a.total_cents - b.total_cents;
 }
