@@ -54,6 +54,8 @@ Then reconnect as the migration role. This also prompts for a password, so run i
 \connect khondi khondi_migrate
 ```
 
+Continue only after `psql` reports that you are connected as user `khondi_migrate`. A failed `\connect` leaves you connected as the administrator, and the next block would then apply to the wrong role.
+
 Set the default privileges for the tables and sequences the migration role will create:
 
 ```sql
@@ -63,7 +65,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
   GRANT USAGE, SELECT ON SEQUENCES TO khondi_app;
 ```
 
-Store the `khondi_migrate` connection string as `migrations-database-url` and the `khondi_app` one as `database-url`. End both with `?sslmode=require`: the application turns on verified TLS only for that value and ignores other `sslmode` values.
+Store the `khondi_migrate` connection string as `migrations-database-url` and the `khondi_app` one as `database-url`. End both with `?sslmode=require`. Use exactly `require`: it is the only value for which every database connection verifies the server certificate.
 
 ### After each migration, before serving
 
