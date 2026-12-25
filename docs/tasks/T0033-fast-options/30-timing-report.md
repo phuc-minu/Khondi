@@ -47,3 +47,77 @@ Cases 02 and 03 took 3,516 and 3,862 ms on the server, so ordinary requests also
 
 ## Next
 Spec v2 §8 returns a failed run to Phil. Raising the server's list deadline, changing the list format or running the test again each need a new approval.
+
+## Raw output
+Runner output for the first invocation, with the ledger row (`month|spent|reserved`, microdollars) queried from `estimate_spend` before and after:
+
+```text
+before: 2026-12-01|1275|0
+2026-12-25T15:11:42Z
+signed in; mode live browser 159.0.8154.6
+{"case":"01","origin":"Chicago","http":503,"error":"provider_unavailable","pass":false}
+first case refused; continuing would only repeat setup errors
+{"passed":0,"of":10,"median":null,"posts":{"list":1,"detail":0}}
+after: 2026-12-01|2485|0
+```
+
+Second invocation, cases 02 to 10. The changes to the runner were to skip case 01, not stop on a 503, record the error reason, and allow at most nine list and nine detail requests:
+
+```text
+2026-12-25T15:12:16Z
+signed in; mode live browser 159.0.8154.6
+{"case":"02","origin":"Atlanta","http":200,"list_ms":3565,"distinct":5,"keyboard":true,"detail_ms":3925,"pass":true}
+{"case":"03","origin":"Seattle","http":200,"list_ms":3896,"distinct":5,"keyboard":true,"detail_ms":4205,"pass":true}
+{"case":"04","origin":"Houston","http":200,"list_ms":3096,"distinct":5,"keyboard":true,"detail_ms":4639,"pass":true}
+{"case":"05","origin":"Boston","http":200,"list_ms":3456,"distinct":5,"keyboard":true,"detail_ms":4056,"pass":true}
+{"case":"06","origin":"Denver","http":200,"list_ms":3524,"distinct":5,"keyboard":true,"detail_ms":4111,"pass":true}
+{"case":"07","origin":"Los Angeles","http":200,"list_ms":3028,"distinct":5,"keyboard":true,"detail_ms":5256,"pass":true}
+{"case":"08","origin":"Miami","http":200,"list_ms":2696,"distinct":5,"keyboard":true,"detail_ms":3889,"pass":true}
+{"case":"09","origin":"New York","http":200,"list_ms":2929,"distinct":5,"keyboard":true,"detail_ms":3776,"pass":true}
+{"case":"10","origin":"Anchorage","http":200,"list_ms":2956,"distinct":5,"keyboard":true,"detail_ms":4214,"pass":true}
+{"passed":9,"of":10,"median":3096,"max":3896,"posts":{"list":9,"detail":9}}
+after: 2026-12-01|7078|0
+```
+
+API log lines for the whole run, cut down to timing, outcome, token and cost fields:
+
+```text
+15:11:55.314 anywhere.provider {"prompt_version": "anywhere-list-v1", "provider_ms": 3862.7}
+15:11:55.364 estimate.request {"prompt_version": "anywhere-list-v1", "outcome": "provider_unavailable", "attempts": 1, "input_tokens": 0, "output_tokens": 0, "latency_ms": 4056, "cost_microdollars": 1210}
+15:12:24.462 anywhere.provider {"prompt_version": "anywhere-list-v1", "provider_ms": 3413.5}
+15:12:24.507 estimate.request {"prompt_version": "anywhere-list-v1", "outcome": "ok", "attempts": 1, "input_tokens": 353, "output_tokens": 318, "latency_ms": 3516, "cost_microdollars": 195}
+15:12:28.438 anywhere.provider {"prompt_version": "anywhere-detail-v1", "provider_ms": 3814.8}
+15:12:28.472 estimate.request {"prompt_version": "anywhere-detail-v1", "outcome": "ok", "attempts": 1, "input_tokens": 480, "output_tokens": 508, "latency_ms": 3890, "cost_microdollars": 302}
+15:12:32.929 anywhere.provider {"prompt_version": "anywhere-list-v1", "provider_ms": 3782.6}
+15:12:32.952 estimate.request {"prompt_version": "anywhere-list-v1", "outcome": "ok", "attempts": 1, "input_tokens": 353, "output_tokens": 323, "latency_ms": 3862, "cost_microdollars": 197}
+15:12:37.132 anywhere.provider {"prompt_version": "anywhere-detail-v1", "provider_ms": 4074.5}
+15:12:37.173 estimate.request {"prompt_version": "anywhere-detail-v1", "outcome": "ok", "attempts": 1, "input_tokens": 482, "output_tokens": 569, "latency_ms": 4159, "cost_microdollars": 333}
+15:12:40.851 anywhere.provider {"prompt_version": "anywhere-list-v1", "provider_ms": 2932.1}
+15:12:40.893 estimate.request {"prompt_version": "anywhere-list-v1", "outcome": "ok", "attempts": 1, "input_tokens": 352, "output_tokens": 320, "latency_ms": 3055, "cost_microdollars": 196}
+15:12:45.486 anywhere.provider {"prompt_version": "anywhere-detail-v1", "provider_ms": 4483.0}
+15:12:45.564 estimate.request {"prompt_version": "anywhere-detail-v1", "outcome": "ok", "attempts": 1, "input_tokens": 480, "output_tokens": 509, "latency_ms": 4608, "cost_microdollars": 303}
+15:12:49.669 anywhere.provider {"prompt_version": "anywhere-list-v1", "provider_ms": 3136.4}
+15:12:49.696 estimate.request {"prompt_version": "anywhere-list-v1", "outcome": "ok", "attempts": 1, "input_tokens": 353, "output_tokens": 323, "latency_ms": 3386, "cost_microdollars": 197}
+15:12:53.754 anywhere.provider {"prompt_version": "anywhere-detail-v1", "provider_ms": 3961.5}
+15:12:53.776 estimate.request {"prompt_version": "anywhere-detail-v1", "outcome": "ok", "attempts": 1, "input_tokens": 479, "output_tokens": 455, "latency_ms": 4022, "cost_microdollars": 276}
+15:12:57.856 anywhere.provider {"prompt_version": "anywhere-list-v1", "provider_ms": 3400.5}
+15:12:57.891 estimate.request {"prompt_version": "anywhere-list-v1", "outcome": "ok", "attempts": 1, "input_tokens": 353, "output_tokens": 325, "latency_ms": 3487, "cost_microdollars": 198}
+15:13:02.018 anywhere.provider {"prompt_version": "anywhere-detail-v1", "provider_ms": 3980.0}
+15:13:02.043 estimate.request {"prompt_version": "anywhere-detail-v1", "outcome": "ok", "attempts": 1, "input_tokens": 481, "output_tokens": 578, "latency_ms": 4067, "cost_microdollars": 338}
+15:13:05.651 anywhere.provider {"prompt_version": "anywhere-list-v1", "provider_ms": 2890.2}
+15:13:05.684 estimate.request {"prompt_version": "anywhere-list-v1", "outcome": "ok", "attempts": 1, "input_tokens": 354, "output_tokens": 308, "latency_ms": 2997, "cost_microdollars": 190}
+15:13:10.932 anywhere.provider {"prompt_version": "anywhere-detail-v1", "provider_ms": 5160.9}
+15:13:10.969 estimate.request {"prompt_version": "anywhere-detail-v1", "outcome": "ok", "attempts": 1, "input_tokens": 479, "output_tokens": 457, "latency_ms": 5235, "cost_microdollars": 277}
+15:13:14.310 anywhere.provider {"prompt_version": "anywhere-list-v1", "provider_ms": 2529.9}
+15:13:14.334 estimate.request {"prompt_version": "anywhere-list-v1", "outcome": "ok", "attempts": 1, "input_tokens": 352, "output_tokens": 316, "latency_ms": 2658, "cost_microdollars": 194}
+15:13:18.199 anywhere.provider {"prompt_version": "anywhere-detail-v1", "provider_ms": 3750.6}
+15:13:18.251 estimate.request {"prompt_version": "anywhere-detail-v1", "outcome": "ok", "attempts": 1, "input_tokens": 479, "output_tokens": 655, "latency_ms": 3858, "cost_microdollars": 376}
+15:13:21.764 anywhere.provider {"prompt_version": "anywhere-list-v1", "provider_ms": 2734.1}
+15:13:21.802 estimate.request {"prompt_version": "anywhere-list-v1", "outcome": "ok", "attempts": 1, "input_tokens": 354, "output_tokens": 319, "latency_ms": 2893, "cost_microdollars": 195}
+15:13:25.546 anywhere.provider {"prompt_version": "anywhere-detail-v1", "provider_ms": 3652.2}
+15:13:25.592 estimate.request {"prompt_version": "anywhere-detail-v1", "outcome": "ok", "attempts": 1, "input_tokens": 482, "output_tokens": 502, "latency_ms": 3737, "cost_microdollars": 300}
+15:13:29.132 anywhere.provider {"prompt_version": "anywhere-list-v1", "provider_ms": 2820.2}
+15:13:29.152 estimate.request {"prompt_version": "anywhere-list-v1", "outcome": "ok", "attempts": 1, "input_tokens": 354, "output_tokens": 321, "latency_ms": 2924, "cost_microdollars": 196}
+15:13:33.348 anywhere.provider {"prompt_version": "anywhere-detail-v1", "provider_ms": 4092.4}
+15:13:33.396 estimate.request {"prompt_version": "anywhere-detail-v1", "outcome": "ok", "attempts": 1, "input_tokens": 480, "output_tokens": 564, "latency_ms": 4181, "cost_microdollars": 330}
+```
