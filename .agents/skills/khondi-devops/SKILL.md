@@ -19,7 +19,7 @@ Build reproducible, cost-conscious infrastructure for **local development** and 
 - Web: Next.js/React/TypeScript; API/agent: Python (FastAPI candidate) and Python background workers; database: PostgreSQL; cache and queue: Redis/Arq when approved.
 - Free-first OpenStreetMap and OpenRouteService, Open-Meteo where appropriate, behind swappable providers; respect attribution, quotas and rate limits.
 - New Orleans is the primary demo and evaluation location.
-- Customer-facing runtime LLM remains model-agnostic. Development team roles: Claude architecture/review/QA; ChatGPT Product; Codex development/DevOps.
+- Customer-facing runtime LLM remains model-agnostic. Development team roles: Claude architecture/review/QA; Codex Product, development and DevOps.
 - Local first, Azure when explicitly approved. Prefer a minimal modular deployment rather than Kubernetes unless Claude ADR and Product Owner approve added complexity.
 
 ## Local development infrastructure

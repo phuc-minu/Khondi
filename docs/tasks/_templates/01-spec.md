@@ -9,6 +9,7 @@
 | Date (UTC) | YYYY-MM-DD HH:MM |
 | Spec version | v1 |
 | Related | Issue #, ADR link, earlier tasks |
+| Product review | Link to the Codex Product Manager's user story and criteria, or "skipped: <reason>" (D0002) |
 
 ## Goal
 One or two sentences on the user or system outcome, in plain language.

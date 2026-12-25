@@ -18,7 +18,7 @@ Since 2026-11-23 the **Merge** rule above applies to the whole project, not only
 | Actor | Accountable for | May not do |
 | --- | --- | --- |
 | Product Owner (human) | Product priorities, ADR and spec approval (Gate 1), hard-boundary approvals (deployment, Azure/charges, secrets and credentials, auth/PII, payments/booking, destructive actions) | Approval cannot be delegated implicitly. Not a code reviewer and not requested on PRs |
-| ChatGPT — Product Manager | PRD, outcome, user journeys, prioritized issues, acceptance criteria, release requirements | Implement unapproved code or assert code has been reviewed |
+| Codex — Product Manager ([D0002](decisions/D0002-codex-product-manager.md)) | PRD, outcome, user stories and journeys, prioritized issues, acceptance criteria, release requirements | Approve for the Product Owner, write code in the product session, implement the same task from that session, or assert code has been reviewed |
 | Claude — Architect | ADR, options, constraints, interface design, risk assessment, implementation plan | Authorize own architecture or start Codex without owner's approval |
 | Senior Designer — UI/UX | Wireframes, UI specification, visual assets, accessibility and visual QA; uses OpenAI image generation when available | Implement unapproved designs or claim an image was generated without invoking a tool |
 | Claude — Senior QA | Test plans, independent Playwright E2E, regression/eval verification, QA verdict and evidence on the exact head SHA | Pass a SHA it did not test, or treat a QA pass as hard-boundary approval |
@@ -34,7 +34,7 @@ Any requested correction at Gate 1 returns to `ADR_PROPOSED`. Material implement
 
 ## Gate 1: Product Owner plan/ADR review
 Claude delivers:
-- Linked GitHub issue and Product Manager-approved requirements/acceptance criteria.
+- Linked GitHub issue and, for user-visible changes, the Codex Product Manager's user story and acceptance criteria. Small fixes and technical work skip this as set out in [D0002](decisions/D0002-codex-product-manager.md); the spec says why.
 - ADR: context, considered alternatives, decision recommendation, risks, security/privacy, API boundaries, and provider substitutions.
 - Step-by-step implementation plan decomposed into small PRs, affected files/modules, tests, expected tool/API costs and dependencies.
 - For UI changes: Senior Designer annotated responsive mockups, accessibility/interaction states, design assets or OpenAI-generated image concepts (only if actually generated), and visual acceptance criteria.

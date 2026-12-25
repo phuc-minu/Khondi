@@ -37,6 +37,6 @@
   {
     "name": "state:needs-product-review",
     "color": "c5def5",
-    "description": "Issue needs manual ChatGPT Product Manager review; not a permission to implement"
+    "description": "Issue needs Codex Product Manager review; not a permission to implement"
   }
 ]
