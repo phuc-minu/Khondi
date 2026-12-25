@@ -6,11 +6,10 @@ import { z } from "zod";
 import { estimateStubUrl } from "../tests/browser-urls";
 import { completeEmailCodeSignIn, configuredTest, signedInTest } from "./clerk-fixtures";
 import estimateFixture from "./fixtures/budget-estimate.json";
-import estimates from "./fixtures/budget-options.json";
+import { affordableOrder } from "./fixtures/budget-options-order";
 import { formatUsdCents } from "../src/lib/money";
 
 const [estimate] = estimateFixture.options;
-const affordableOrder = [3, 2, 0, 1, 4].map((index) => estimates.options[index]);
 const login = "/login?redirect_url=%2Fbudget";
 const estimateTitle = "Get an AI trip estimate";
 const originLabel = "Leaving from (U.S. city or airport)";
@@ -194,7 +193,7 @@ signedInTest("opens five destination ideas and returns to the same trip without 
       await expect(button).toBeFocused();
     }
     const disclosure = page.getByRole("note");
-    await expect(disclosure).toContainText(estimates.options[0].label);
+    await expect(disclosure).toContainText(affordableOrder[0].label);
     await expect(disclosure).toContainText("Check official sources for visa, health and safety information.");
     await expect(cards.first()).toContainText("Under budget by $200");
     await expect(cards.nth(2)).toContainText("On budget");

@@ -176,9 +176,11 @@ def test_luna_reserves_each_of_twelve_attempts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     full = sample().estimate
-    for index, option in enumerate(full.options):
+    # Replay alternatives share category lines with the base sample.
+    full.options = [option.model_copy(deep=True) for option in full.options]
+    for price_band, option in zip((3, 6, 1, 0, 4), full.options, strict=True):
         for position, line in enumerate(option.lines, start=1):
-            line.amount_usd = Decimal(index * 100 + position)
+            line.amount_usd = Decimal(price_band * 100 + position)
             line.breakdown = [line.breakdown[0].model_copy(update={"amount_usd": line.amount_usd})]
     listing = AnywhereList.from_estimate(full)
     compact = compact_options(full)
@@ -248,7 +250,6 @@ def test_luna_reserves_each_of_twelve_attempts(
                 )
                 assert response.status_code == 200, response.text
                 report = response.json()
-                assert [card["option_index"] for card in report["options"]] == [1, 2, 0, 3, 4]
                 for card in report["options"]:
                     body = {
                         "report_token": report["report_token"],
@@ -269,6 +270,7 @@ def test_luna_reserves_each_of_twelve_attempts(
                         ]
                     replay = await client.post(DETAIL, json=body, headers=headers)
                     assert replay.status_code == 409 and replay.json()["code"] == "detail_exhausted"
+                assert [card["option_index"] for card in report["options"]] == [3, 2, 0, 4, 1]
         finally:
             await connection.close()
 
