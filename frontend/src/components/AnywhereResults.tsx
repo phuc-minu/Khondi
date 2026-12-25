@@ -126,7 +126,7 @@ export function AnywhereResults({ report, onChangeTrip, onSessionExpired }: {
                 void open(entry, true);
               }}>Try again</button>}
               {newSearch && <button type="button" className={secondary} onClick={onChangeTrip}>Start a new search</button>}
-              <button type="button" className={secondary} onClick={() => back(index)}>Back to destination options</button>
+              <button type="button" className={secondary} onClick={() => back(index)}>{error ? "Close" : "Back to destination options"}</button>
             </div>}
           </li>;
         })}

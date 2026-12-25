@@ -7,6 +7,7 @@ import {
   type BudgetError, type BudgetEstimate,
 } from "../lib/budget-estimate";
 import { anywhereReportAnswer, type AnywhereReport } from "../lib/anywhere";
+import { resolveReportSession } from "../lib/anywhere-session";
 import { AnywhereResults } from "./AnywhereResults";
 import { budgetDifference, EstimateDetails } from "./BudgetEstimateDetails";
 import { formatUsdCents } from "../lib/money";
@@ -66,8 +67,8 @@ function EstimateReport({ result, onChangeTrip }: { result: BudgetEstimate; onCh
   </>;
 }
 
-type SessionId = ReturnType<typeof useAuth>["sessionId"];
-type ReportOutcome = { report: AnywhereReport; sessionId: SessionId };
+type ReportRequest = { sessionId: string | undefined; controller: AbortController };
+type ReportOutcome = { report: AnywhereReport; sessionId: string | undefined };
 
 export function BudgetPlanner({ useAnywhere }: { useAnywhere: boolean }): React.ReactElement {
   const { sessionId } = useAuth();
@@ -78,11 +79,12 @@ export function BudgetPlanner({ useAnywhere }: { useAnywhere: boolean }): React.
   });
   const [pending, setPending] = useState(false);
   const [outcome, setOutcome] = useState<BudgetEstimate | BudgetError | ReportOutcome>();
-  const pendingReport = useRef<{ sessionId: SessionId; controller: AbortController }>(null);
+  const pendingReport = useRef<ReportRequest>(null);
   const notice = useRef<HTMLParagraphElement>(null);
   const originInput = useRef<HTMLInputElement>(null);
   const result = outcome && "options" in outcome ? outcome : undefined;
-  const report = outcome && "report" in outcome && outcome.sessionId === sessionId ? outcome.report : undefined;
+  const report = outcome && "report" in outcome && resolveReportSession(outcome.sessionId, sessionId) !== null
+    ? outcome.report : undefined;
   const error = outcome && "code" in outcome ? outcome : undefined;
   const retry = error && (
     error.code === "estimate_incomplete" || error.code === "auth_not_configured" ||
@@ -95,12 +97,22 @@ export function BudgetPlanner({ useAnywhere }: { useAnywhere: boolean }): React.
 
   useEffect(() => {
     const request = pendingReport.current;
-    if (request && request.sessionId !== sessionId) {
-      request.controller.abort();
-      pendingReport.current = null;
-      setPending(false);
+    if (request) {
+      const next = resolveReportSession(request.sessionId, sessionId);
+      if (next === null) {
+        request.controller.abort();
+        pendingReport.current = null;
+        setPending(false);
+      } else {
+        request.sessionId = next;
+      }
     }
-    setOutcome((current) => current && "report" in current && current.sessionId !== sessionId ? undefined : current);
+    setOutcome((current) => {
+      if (!current || !("report" in current)) return current;
+      const next = resolveReportSession(current.sessionId, sessionId);
+      if (next === null) return undefined;
+      return next === current.sessionId ? current : { ...current, sessionId: next };
+    });
   }, [sessionId]);
 
   useEffect(() => () => pendingReport.current?.controller.abort(), []);
@@ -122,11 +134,17 @@ export function BudgetPlanner({ useAnywhere }: { useAnywhere: boolean }): React.
       return;
     }
 
+    const anywhere = useAnywhere && trip.data.destination === null;
+    if (anywhere && sessionId === null) {
+      setOutcome({ code: "unauthenticated", message: "Sign in to get an estimate." });
+      return;
+    }
+
     setOutcome(undefined);
     setPending(true);
-    const anywhere = useAnywhere && trip.data.destination === null;
-    const controller = anywhere ? new AbortController() : undefined;
-    if (controller) pendingReport.current = { sessionId, controller };
+    const request = anywhere ? { sessionId: sessionId ?? undefined, controller: new AbortController() } : undefined;
+    if (request) pendingReport.current = request;
+    const controller = request?.controller;
     try {
       const response = await fetch(anywhere ? "/api/budget/anywhere" : "/api/budget", {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(trip.data),
@@ -136,7 +154,7 @@ export function BudgetPlanner({ useAnywhere }: { useAnywhere: boolean }): React.
       const localError = response.status === 422 ? budgetError.safeParse(payload).data : undefined;
       if (controller?.signal.aborted) return;
       const answer = anywhere ? anywhereReportAnswer(response.status, payload) : upstreamAnswer(response.status, payload);
-      setOutcome(answer && "report_token" in answer ? { report: answer, sessionId } :
+      setOutcome(answer && "report_token" in answer ? { report: answer, sessionId: request?.sessionId } :
         answer ?? (localError?.code === "invalid_input" ? localError : unavailable));
     } catch (failure) {
       if (controller?.signal.aborted) return;

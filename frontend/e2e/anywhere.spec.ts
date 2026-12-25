@@ -53,6 +53,43 @@ async function capture(page: Page, state: string) {
   if (folder) await page.screenshot({ path: join(folder, `anywhere-${width}-${state}.png`), fullPage: true });
 }
 
+signedInTest("keeps the first report when Clerk finishes loading after the cards appear @anywhere", async ({ page }) => {
+  const release = Promise.withResolvers<void>();
+  const requested = Promise.withResolvers<void>();
+  const clerkScript = (url: URL) => url.pathname.endsWith("/clerk.browser.js");
+  await page.route(clerkScript, async (route) => {
+    requested.resolve();
+    await release.promise;
+    await route.fallback();
+  });
+
+  const calls = apiCalls(page);
+  const list = page.getByRole("list", { name: "Destination estimates" });
+  try {
+    await page.goto("/budget", { waitUntil: "domcontentloaded" });
+    await requested.promise;
+    await search(page);
+    await expect(list.getByRole("listitem")).toHaveCount(5);
+    expect(calls).toEqual([listPath]);
+
+    release.resolve();
+    await page.waitForFunction(() => {
+      const clerk = "Clerk" in window ? window.Clerk : undefined;
+      return clerk && typeof clerk === "object" && "loaded" in clerk && clerk.loaded === true &&
+        "session" in clerk && Boolean(clerk.session);
+    }, undefined, { polling: "raf" });
+    // Let the browser deliver Clerk's session update to React before checking the original report.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+    await expect(list.getByRole("listitem")).toHaveCount(5);
+    await choice(page, first).click();
+    await expect(heading(page, first)).toBeFocused();
+    expect(calls).toEqual([listPath, detailPath]);
+  } finally {
+    release.resolve();
+  }
+});
+
 signedInTest("loads one detail per new choice and preserves the list, keyboard focus and cached breakdown @anywhere", async ({ page }, info) => {
   await page.setViewportSize({ width: info.project.name === "mobile" ? 390 : 1280, height: 800 });
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -172,6 +209,10 @@ signedInTest("shows expiry and exhaustion inline with a new-search action @anywh
     await expect(page.getByRole("list", { name: "Destination estimates" }).getByRole("listitem")).toHaveCount(5);
     await layout(page);
     if (status === 410) await capture(page, "error");
+    await choice(page, "Close").click();
+    await expect(choice(page, first)).toBeFocused();
+    await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+    await choice(page, first).click();
     await choice(page, "Start a new search").click();
     await expect(page.getByLabel(originLabel)).toBeFocused();
   }
