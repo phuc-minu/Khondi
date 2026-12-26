@@ -21,8 +21,9 @@ function detailMessage(error: Extract<DetailResult, { kind: "failed" }>["error"]
   }
 }
 
-export function AnywhereResults({ report, onChangeTrip, onSessionExpired }: {
+export function AnywhereResults({ report, country, onChangeTrip, onSessionExpired }: {
   report: AnywhereReport;
+  country: string | undefined;
   onChangeTrip: () => void;
   onSessionExpired: (error: BudgetError) => void;
 }) {
@@ -99,7 +100,7 @@ export function AnywhereResults({ report, onChangeTrip, onSessionExpired }: {
       <p>{detail.summary}</p>
       <EstimateDetails estimate={detail} />
     </> : <>
-      <h2 ref={listHeading} tabIndex={-1}>Your destination options</h2>
+      <h2 ref={listHeading} tabIndex={-1}>{country ? `City options in ${country}` : "Your destination options"}</h2>
       <p>Your budget is {formatUsdCents(report.budget_cents)}.</p>
       <p role="note" className={styles.travelNote}>{report.options[0].label} {officialSources}</p>
       <ul className={styles.options} role="list" aria-label="Destination estimates">
