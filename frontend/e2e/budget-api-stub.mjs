@@ -7,6 +7,15 @@ const estimate = await fixture("budget-estimate");
 const estimates = await fixture("budget-options");
 const errors = await fixture("budget-errors");
 const calls = new Map();
+const cityLists = new Map([
+  ["france", ["Paris", "Lyon", "Nice", "Bordeaux", "Toulouse"]],
+  ["georgia (country)", ["Tbilisi", "Batumi", "Kutaisi", "Gori", "Telavi"]],
+  ["luxembourg (country)", ["Luxembourg City", "Esch-sur-Alzette", "Differdange", "Dudelange", "Ettelbruck"]],
+  ["democratic republic of the congo", ["Kinshasa", "Lubumbashi", "Kisangani", "Matadi", "Bukavu"]],
+  ["republic of the congo", ["Brazzaville", "Pointe-Noire", "Dolisie", "Nkayi", "Ouesso"]],
+]);
+const countryOptions = [...cityLists.values()].map((cities) =>
+  estimates.options.map((option, index) => ({ ...option, destination: cities[index], summary: `Explore ${cities[index]}.` })));
 const cases = new Map([
   ["Fixture unauthenticated", "unauthenticated"],
   ["Fixture auth not configured", "auth_not_configured"],
@@ -47,8 +56,9 @@ createServer(async (request, response) => {
     return;
   }
   if (detail) {
-    const [budget] = (report_token ?? "").split(".");
-    const option = estimates.options.at(option_index);
+    const [budget, id] = (report_token ?? "").split(".");
+    const fixtureIndex = id?.split("_")[1];
+    const option = (fixtureIndex === undefined ? estimates.options : countryOptions[Number(fixtureIndex)])?.at(option_index);
     if (!option || !/^\d+\.[\w-]+$/.test(report_token ?? "")) {
       send(410, { code: "report_invalid", message: "This report is unavailable." });
       return;
@@ -64,14 +74,24 @@ createServer(async (request, response) => {
   }
   const budget_cents = budget_usd * 100;
   if (list) {
+    const countryIndex = [...cityLists.keys()].indexOf(destination?.toLowerCase());
+    if (destination && countryIndex === -1) {
+      const incomplete = errors.find(({ body }) => body.code === "estimate_incomplete");
+      send(incomplete.status, incomplete.body);
+      return;
+    }
     const report_id = randomUUID();
-    const options = estimates.options.map((option, option_index) => {
+    const options = (countryOptions[countryIndex] ?? estimates.options).map((option, option_index) => {
       const { destination, summary, total_cents, difference_cents, status, label } = compare(option, budget_cents);
       return { option_index, destination, reason: summary, total_cents, difference_cents, status, label };
     }).sort(byBudget);
+    if (origin === "Fixture short list") options.pop();
+    if (origin === "Fixture duplicate cities") options[1].destination = options[0].destination;
+    if (origin === "Fixture malformed list") options[0].reason = 42;
     send(200, {
       version: "anywhere-v1", currency: "USD", report_id, budget_cents, options,
-      report_token: `${budget_usd}.${report_id}`, expires_at: new Date(Date.now() + 30 * 60_000).toISOString(),
+      report_token: `${budget_usd}.${report_id}${countryIndex === -1 ? "" : `_${countryIndex}`}`,
+      expires_at: new Date(Date.now() + 30 * 60_000).toISOString(),
     });
     return;
   }

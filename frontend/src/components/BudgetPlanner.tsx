@@ -8,6 +8,7 @@ import {
 } from "../lib/budget-estimate";
 import { anywhereReportAnswer, type AnywhereReport } from "../lib/anywhere";
 import { resolveReportSession } from "../lib/anywhere-session";
+import { countryQuestion, listCountry, type CountryQuestion } from "../lib/countries";
 import { AnywhereResults } from "./AnywhereResults";
 import { budgetDifference, EstimateDetails } from "./BudgetEstimateDetails";
 import { formatUsdCents } from "../lib/money";
@@ -18,7 +19,7 @@ import styles from "./BudgetPlanner.module.css";
 
 const fields = {
   origin: { label: "Leaving from (U.S. city or airport)", type: "text", initial: "" },
-  destination: { label: "Destination (optional)", hint: "Leave blank for five ideas", type: "text", initial: "", optional: true },
+  destination: { label: "Destination (optional)", type: "text", initial: "", optional: true },
   start_date: { label: "Start date", type: "date", initial: "" },
   end_date: { label: "End date", type: "date", initial: "" },
   adults: { label: "Adults", type: "number", initial: "2" },
@@ -79,21 +80,31 @@ export function BudgetPlanner({ useAnywhere }: { useAnywhere: boolean }): React.
   });
   const [pending, setPending] = useState(false);
   const [outcome, setOutcome] = useState<BudgetEstimate | BudgetError | ReportOutcome>();
+  const [country, setCountry] = useState<string>();
+  const [question, setQuestion] = useState<CountryQuestion>();
+  const useTyped = useRef<string>(undefined);
   const pendingReport = useRef<ReportRequest>(null);
   const notice = useRef<HTMLParagraphElement>(null);
   const originInput = useRef<HTMLInputElement>(null);
+  const destinationInput = useRef<HTMLInputElement>(null);
+  const questionHeading = useRef<HTMLHeadingElement>(null);
   const result = outcome && "options" in outcome ? outcome : undefined;
   const report = outcome && "report" in outcome && resolveReportSession(outcome.sessionId, sessionId) !== null
     ? outcome.report : undefined;
   const error = outcome && "code" in outcome ? outcome : undefined;
   const retry = error && (
-    error.code === "estimate_incomplete" || error.code === "auth_not_configured" ||
+    error.code === "estimate_incomplete" || (!country && error.code === "auth_not_configured") ||
     (error.code === "provider_unavailable" && error.reason !== "paused")
   );
+  const failedCountry = country && (retry || error?.code === "auth_not_configured") ? country : undefined;
 
   useEffect(() => {
     if (error) notice.current?.focus();
   }, [error]);
+
+  useEffect(() => {
+    if (question) questionHeading.current?.focus();
+  }, [question]);
 
   useEffect(() => {
     const request = pendingReport.current;
@@ -122,6 +133,13 @@ export function BudgetPlanner({ useAnywhere }: { useAnywhere: boolean }): React.
     requestAnimationFrame(() => originInput.current?.focus());
   }
 
+  function chooseDestination(destination: string, keepTyped = false) {
+    useTyped.current = keepTyped ? destination : undefined;
+    setValues((current) => ({ ...current, destination }));
+    setQuestion(undefined);
+    destinationInput.current?.focus();
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
@@ -134,7 +152,18 @@ export function BudgetPlanner({ useAnywhere }: { useAnywhere: boolean }): React.
       return;
     }
 
-    const anywhere = useAnywhere && trip.data.destination === null;
+    const { destination } = trip.data;
+    const nextQuestion = useAnywhere && destination && useTyped.current !== values.destination
+      ? countryQuestion(destination) : undefined;
+    if (nextQuestion) {
+      setOutcome(undefined);
+      setQuestion(nextQuestion);
+      return;
+    }
+    setQuestion(undefined);
+    const nextCountry = useAnywhere && destination ? listCountry(destination) : undefined;
+    setCountry(nextCountry);
+    const anywhere = useAnywhere && (destination === null || nextCountry !== undefined);
     if (anywhere && sessionId === null) {
       setOutcome({ code: "unauthenticated", message: "Sign in to get an estimate." });
       return;
@@ -175,7 +204,7 @@ export function BudgetPlanner({ useAnywhere }: { useAnywhere: boolean }): React.
         <p className="visually-hidden" role="status">{pending ? "Getting your estimate…" : ""}</p>
         <form hidden={Boolean(result || report)} aria-busy={pending} noValidate autoComplete="off" onSubmit={submit}>
           {error && <p ref={notice} tabIndex={-1} role="alert" className={shared.error}>
-            {failureMessage(error)}
+            {failedCountry ? `We couldn't get five city estimates for ${failedCountry}.` : failureMessage(error)}
             {error.code === "invalid_input" && <span className="visually-hidden">
               {" "}{error.fields.map((issue) => issue.message).join(" ")}
             </span>}
@@ -183,6 +212,15 @@ export function BudgetPlanner({ useAnywhere }: { useAnywhere: boolean }): React.
               <> Try again after <time dateTime={error.resets_at}>{new Date(error.resets_at).toLocaleString()}</time>.</>
             )}
           </p>}
+          {question && <section aria-labelledby="destination-question">
+            <h2 id="destination-question" ref={questionHeading} tabIndex={-1}>{question.title}</h2>
+            <div className={shared.actions}>
+              {question.choices.map((choice) => <button key={choice} type="button" className={`${buttons.button} ${buttons.secondary}`}
+                onClick={() => chooseDestination(choice)}>{choice}</button>)}
+              {question.allowTyped && <button type="button" className={`${buttons.button} ${buttons.secondary}`}
+                onClick={() => chooseDestination(values.destination, true)}>{`No, use "${values.destination}"`}</button>}
+            </div>
+          </section>}
           <fieldset className={shared.fields} disabled={pending} aria-label="Trip details">
             {fieldNames.map((name) => {
               const field = fields[name];
@@ -190,8 +228,18 @@ export function BudgetPlanner({ useAnywhere }: { useAnywhere: boolean }): React.
               const message = error?.code === "invalid_input" && error.fields.find((issue) => issue.field === name)?.message;
               return (
                 <InputField key={name} id={id} field={field} message={message || undefined}
-                  value={values[name]} inputRef={name === "origin" ? originInput : undefined}
-                  onChange={(value) => setValues({ ...values, [name]: value })} />
+                  hint={name === "destination" ? (useAnywhere
+                    ? "Enter a city for one estimate or a country for five city ideas. Leave blank for five ideas anywhere."
+                    : "Leave blank for five ideas") : undefined}
+                  value={values[name]} inputRef={name === "origin" ? originInput : name === "destination" ? destinationInput : undefined}
+                  onChange={(value) => {
+                    if (name === "destination") {
+                      useTyped.current = undefined;
+                      setQuestion(undefined);
+                      if (failedCountry) setOutcome(undefined);
+                    }
+                    setValues((current) => ({ ...current, [name]: value }));
+                  }} />
               );
             })}
             <p>Khondi sends your trip details to an AI provider to generate your estimate.</p>
@@ -200,12 +248,14 @@ export function BudgetPlanner({ useAnywhere }: { useAnywhere: boolean }): React.
                 {pending ? "Getting your estimate…" : "Get my estimate"}
               </button>
               {retry && <button type="submit" className={`${buttons.button} ${buttons.secondary}`}>Try again</button>}
+              {failedCountry && <button type="button" className={`${buttons.button} ${buttons.secondary}`}
+                onClick={() => { setOutcome(undefined); destinationInput.current?.focus(); }}>Enter a city</button>}
               {error?.code === "unauthenticated" && <LinkButton href="/login?redirect_url=%2Fbudget" variant="secondary" prefetch={false}>Sign in again</LinkButton>}
             </div>
           </fieldset>
         </form>
         {result && <EstimateReport result={result} onChangeTrip={changeTrip} />}
-        {report && <AnywhereResults key={report.report_id} report={report} onChangeTrip={changeTrip}
+        {report && <AnywhereResults key={report.report_id} report={report} country={country} onChangeTrip={changeTrip}
           onSessionExpired={setOutcome} />}
       </div>
       <noscript><p>JavaScript is required to get an estimate.</p></noscript>
@@ -213,15 +263,15 @@ export function BudgetPlanner({ useAnywhere }: { useAnywhere: boolean }): React.
   );
 }
 
-function InputField({ id, field, message, value, inputRef, onChange }: {
+function InputField({ id, field, hint, message, value, inputRef, onChange }: {
   id: string;
   field: (typeof fields)[keyof typeof fields];
+  hint: string | undefined;
   message: string | undefined;
   value: string;
   inputRef: React.Ref<HTMLInputElement> | undefined;
   onChange: (value: string) => void;
 }) {
-  const hint = "hint" in field ? field.hint : undefined;
   const description = [hint && `${id}-hint`, message && `${id}-error`].filter(Boolean).join(" ");
   return <>
     <label htmlFor={id}>{field.label}</label>
