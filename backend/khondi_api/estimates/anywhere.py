@@ -16,6 +16,10 @@ Cents = Annotated[int, Field(strict=True, ge=0, le=100_000_000)]
 Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
 
+def budget_order(difference_cents: int, total_cents: int) -> tuple[bool, int]:
+    return difference_cents < 0, total_cents
+
+
 class CategoryAmounts(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, serialize_by_alias=True)
 
@@ -131,5 +135,5 @@ class AnywhereList(BaseModel):
                     status="under" if difference > 0 else "over" if difference < 0 else "on",
                 )
             )
-        cards.sort(key=lambda card: (abs(card.difference_cents), card.total_cents))
+        cards.sort(key=lambda card: budget_order(card.difference_cents, card.total_cents))
         return AnywhereReport(report_id=report_id, budget_cents=budget_cents, options=cards)

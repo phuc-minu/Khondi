@@ -1,5 +1,8 @@
 import asyncio
 import json
+from collections.abc import Sequence
+from datetime import date
+from decimal import Decimal
 from time import perf_counter
 from typing import TypedDict
 from uuid import uuid4
@@ -10,16 +13,20 @@ from openai import AsyncOpenAI
 from pydantic import ValidationError
 from test_openai_estimates import synthetic_response
 
-from khondi_api.estimates.anywhere import AnywhereList, DetailSelection
+from khondi_api.estimates.anywhere import AnywhereCard, AnywhereList, DetailSelection
 from khondi_api.estimates.anywhere_provider import DETAIL, INPUT_CEILING, LIST
 from khondi_api.estimates.anywhere_routes import cost
+from khondi_api.estimates.attempt import Attempt
 from khondi_api.estimates.fixture import FixtureEstimateProvider
 from khondi_api.estimates.schemas import (
     EstimateInput,
+    ProviderBreakdownItem,
     ProviderEstimate,
     ProviderFailure,
     ProviderSuccess,
 )
+from khondi_api.estimates.service import BudgetOption, generate
+from khondi_api.settings import Settings
 
 LIST_CATEGORIES = ("Flights", "Lodging", "Food", "Local transport", "Activities", "Other")
 
@@ -92,17 +99,92 @@ def test_compact_list_and_matching_detail() -> None:
     assert "amounts" not in report.model_dump_json()
     cards = report.options
     assert len(cards) == 5
-    assert cards[0].total_cents == 300_000
-    assert cards[0].status == "on"
-    assert {card.status for card in cards} == {"on", "under", "over"}
-    distances = [abs(card.difference_cents) for card in cards]
-    assert distances == sorted(distances)
+    assert [card.total_cents for card in cards] == [280_000, 290_000, 300_000, 305_000, 320_000]
     for card in cards:
         detail = full.options[card.option_index]
         assert card.destination == detail.destination
         assert card.total_cents == sum(int(line.amount_usd * 100) for line in detail.lines)
         assert card.difference_cents == 300_000 - card.total_cents
         listing.options[card.option_index].check_detail(detail)
+
+
+@pytest.mark.parametrize("path", ["report", "estimate"])
+@pytest.mark.parametrize(
+    ("budget", "indices", "statuses", "differences"),
+    [
+        pytest.param(
+            3000,
+            [2, 4, 1, 3, 0],
+            ["under", "under", "under", "on", "over"],
+            [90_000, 90_000, 20_000, 0, -2_000],
+            id="mixed",
+        ),
+        pytest.param(
+            2000,
+            [2, 4, 1, 3, 0],
+            ["over"] * 5,
+            [-10_000, -10_000, -80_000, -100_000, -102_000],
+            id="all-over",
+        ),
+    ],
+)
+def test_affordable_options_order(
+    path: str,
+    budget: int,
+    indices: list[int],
+    statuses: list[str],
+    differences: list[int],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    result = sample()
+    full = ProviderEstimate(
+        options=[option.model_copy(deep=True) for option in result.estimate.options]
+    )
+    totals = [3020, 2800, 2100, 3000, 2100]
+    for option, total in zip(full.options, totals, strict=True):
+        for index, line in enumerate(option.lines):
+            amount = Decimal(total if index == 0 else 0)
+            line.amount_usd = amount
+            line.breakdown = [
+                ProviderBreakdownItem(label=line.breakdown[0].label, amount_usd=amount)
+            ]
+
+    cards: Sequence[AnywhereCard | BudgetOption]
+    if path == "report":
+        report = AnywhereList.from_estimate(full).report(uuid4(), budget * 100)
+        assert [card.option_index for card in report.options] == indices
+        cards = report.options
+    else:
+        provider = FixtureEstimateProvider()
+
+        async def estimate(_trip: EstimateInput) -> ProviderSuccess:
+            return ProviderSuccess(estimate=full, usage=result.usage)
+
+        monkeypatch.setattr(provider, "estimate", estimate)
+        trip = EstimateInput(
+            origin="Seattle",
+            start_date=date(2027, 3, 1),
+            end_date=date(2027, 3, 4),
+            adults=2,
+            children=0,
+            budget_usd=budget,
+        )
+        settings = Settings.model_validate(
+            {
+                "ENVIRONMENT": "ci",
+                "ESTIMATE_PROVIDER": "fixture",
+                "DATABASE_URL": "postgresql://localhost/test",
+                "REDIS_URL": "redis://localhost",
+            }
+        )
+        cards = asyncio.run(generate(provider, trip, settings, Attempt())).options
+
+    assert [card.destination for card in cards] == [
+        full.options[index].destination for index in indices
+    ]
+    assert [card.total_cents for card in cards] == [totals[index] * 100 for index in indices]
+    assert [card.status for card in cards] == statuses
+    assert [card.difference_cents for card in cards] == differences
 
 
 def test_detail_must_match_each_amount_even_when_total_matches() -> None:

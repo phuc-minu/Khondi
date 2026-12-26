@@ -7,6 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from khondi_api.estimates.anywhere import budget_order
 from khondi_api.estimates.attempt import Attempt, EstimateError
 from khondi_api.estimates.provider import EstimateProvider
 from khondi_api.estimates.schemas import (
@@ -157,7 +158,7 @@ async def generate(
             for line in option.lines
         ):
             continue
-        summaries.sort(key=lambda option: (abs(option.difference_cents), option.total_cents))
+        summaries.sort(key=lambda option: budget_order(option.difference_cents, option.total_cents))
         return BudgetEstimate(
             estimate_id=attempt.id,
             budget_cents=budget,

@@ -2,12 +2,11 @@ import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
 import { signedInTest } from "./clerk-fixtures";
-import fixture from "./fixtures/budget-options.json";
+import { affordableOrder } from "./fixtures/budget-options-order";
 
 const listPath = "/api/budget/anywhere";
 const detailPath = "/api/budget/anywhere/detail";
-const first = fixture.options[0].destination;
-const second = fixture.options[1].destination;
+const [{ destination: first, label }, { destination: second }] = affordableOrder;
 const originLabel = "Leaving from (U.S. city or airport)";
 
 function choice(page: Page, name: string) {
@@ -106,7 +105,7 @@ signedInTest("loads one detail per new choice and preserves the list, keyboard f
   await expect(heading(page, "Your destination options")).toBeFocused();
   await expect(list.getByRole("listitem")).toHaveCount(5);
   await expect(page.getByRole("note")).toContainText("Check official sources for visa, health and safety information.");
-  await expect(page.getByRole("note")).toContainText(fixture.options[0].label);
+  await expect(page.getByRole("note")).toContainText(label);
   expect(calls).toEqual([listPath]);
   await layout(page);
   await capture(page, "list");

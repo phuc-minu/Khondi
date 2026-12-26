@@ -152,6 +152,9 @@ def test_success_fixture_matches_the_fixture_provider(
     )
     live = asyncio.run(generate(FixtureEstimateProvider(), trip, settings, Attempt()))
     live.estimate_id = recorded.estimate_id
-    for actual, expected in zip(live.options, recorded.options, strict=True):
-        actual.generated_at = expected.generated_at
-    assert live.model_dump(mode="json") == json.loads(raw)
+    expected = json.loads(raw)
+    order = [0] if destination else [3, 2, 0, 1, 4]
+    expected["options"] = [expected["options"][index] for index in order]
+    for actual, index in zip(live.options, order, strict=True):
+        actual.generated_at = recorded.options[index].generated_at
+    assert live.model_dump(mode="json") == expected
