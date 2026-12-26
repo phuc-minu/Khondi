@@ -104,21 +104,12 @@ resource migrate 'Microsoft.App/jobs@2024-03-01' = {
   }
 }
 
-// The only identity that can read the administrator password. No app uses it.
-module databaseIdentity './identity.bicep' = {
-  name: 'identity-database'
-  params: {
-    location: location
-    name: '${environmentName}-db-id'
-    registry: registry
-    vault: vault
-    secretNames: ['postgres-admin-password', 'khondi-migrate-password', 'khondi-app-password']
-  }
-}
+// Only the setup identity can read the administrator password. No app uses either identity.
 var databaseJobs = [
   {
     mode: 'roles'
     name: '${environmentName}-db-setup'
+    identity: '${environmentName}-db-id'
     secrets: [
       { variable: 'PGADMIN_PASSWORD', key: 'postgres-admin-password' }
       { variable: 'MIGRATE_PASSWORD', key: 'khondi-migrate-password' }
@@ -128,18 +119,29 @@ var databaseJobs = [
   {
     mode: 'verify'
     name: '${environmentName}-db-verify'
+    identity: '${environmentName}-db-verify-id'
     secrets: [
       { variable: 'MIGRATE_PASSWORD', key: 'khondi-migrate-password' }
     ]
   }
 ]
-resource databaseSetup 'Microsoft.App/jobs@2024-03-01' = [for job in databaseJobs: {
+module databaseIdentities './identity.bicep' = [for job in databaseJobs: {
+  name: 'identity-database-${job.mode}'
+  params: {
+    location: location
+    name: job.identity
+    registry: registry
+    vault: vault
+    secretNames: map(job.secrets, secret => secret.key)
+  }
+}]
+resource databaseSetup 'Microsoft.App/jobs@2024-03-01' = [for (job, i) in databaseJobs: {
   name: job.name
   location: location
   identity: {
     type: 'UserAssigned'
     userAssignedIdentities: {
-      '${resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', '${environmentName}-db-id')}': {}
+      '${resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', job.identity)}': {}
     }
   }
   properties: {
@@ -156,12 +158,12 @@ resource databaseSetup 'Microsoft.App/jobs@2024-03-01' = [for job in databaseJob
       registries: [
         {
           server: acr.properties.loginServer
-          identity: databaseIdentity.outputs.id
+          identity: databaseIdentities[i].outputs.id
         }
       ]
       secrets: [for secret in job.secrets: {
         name: secret.key
-        identity: databaseIdentity.outputs.id
+        identity: databaseIdentities[i].outputs.id
         keyVaultUrl: '${kv.properties.vaultUri}secrets/${secret.key}'
       }]
     }

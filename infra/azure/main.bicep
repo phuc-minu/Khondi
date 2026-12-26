@@ -56,6 +56,10 @@ resource network 'Microsoft.Network/virtualNetworks@2024-05-01' = {
         name: 'database'
         properties: {
           addressPrefix: '10.0.0.32/28'
+          // Azure adds this for backups. Declared so a redeployment does not remove it.
+          serviceEndpoints: [
+            { service: 'Microsoft.Storage' }
+          ]
           delegations: [
             {
               name: 'database'

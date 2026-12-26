@@ -86,7 +86,12 @@ def test_roles_are_repeatable_and_least_privileged(server: str) -> None:
         "SELECT note FROM trips;\nDELETE FROM trips;\n",
     )  # fmt: skip
     assert used.returncode == 0, used.stderr
-    for denied in ("CREATE TABLE extra (v text);", "SELECT * FROM alembic_version;"):
+    for denied in (
+        "CREATE TABLE extra (v text);",
+        "CREATE TEMP TABLE scratch (v text);",
+        "CREATE SCHEMA extra;",
+        "SELECT * FROM alembic_version;",
+    ):
         assert "permission denied" in psql(server, "khondi_app", app, denied).stderr
 
     logs = docker("logs", server)
@@ -107,3 +112,21 @@ def test_verify_fails_when_the_application_can_create_objects(server: str) -> No
 
     assert result.returncode != 0
     assert "khondi_app can create objects" in result.stderr
+
+
+def test_verify_fails_on_a_column_grant_to_everyone(server: str) -> None:
+    assert job(server, "roles").returncode == 0
+    migrate = PASSWORDS["MIGRATE_PASSWORD"]
+    leak = "CREATE TABLE alembic_version (v text);\nGRANT SELECT (v) ON alembic_version TO PUBLIC;"
+    assert psql(server, "khondi_migrate", migrate, leak).returncode == 0
+
+    result = job(server, "verify")
+
+    assert result.returncode != 0
+    assert "khondi_app can create objects or reach alembic_version" in result.stderr
+
+
+def test_script_survives_container_command_expansion() -> None:
+    # Container Apps rewrites these two sequences in a job's command.
+    assert "$$" not in SCRIPT
+    assert "$(" not in SCRIPT
