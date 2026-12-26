@@ -21,6 +21,7 @@ from khondi_api.auth import VerifiedAccount, verify_session
 from khondi_api.db import make_engine
 from khondi_api.estimates.anywhere import AnywhereList, AnywhereReport, DetailSelection
 from khondi_api.estimates.anywhere_provider import (
+    COUNTRY_LIST,
     DETAIL,
     INPUT_CEILING,
     LIST,
@@ -35,7 +36,7 @@ from khondi_api.estimates.claims import DetailClaim, report_time
 from khondi_api.estimates.limits import count_request, in_flight, reserve, settle
 from khondi_api.estimates.report_token import ReportState, sign_report, verify_report
 from khondi_api.estimates.routes import EstimateRequest, parse_request, request_schema
-from khondi_api.estimates.schemas import ProviderFailure, ProviderOption
+from khondi_api.estimates.schemas import ProviderFailure, ProviderOption, destination_key
 from khondi_api.estimates.service import BudgetOption, budget_option
 from khondi_api.settings import Settings, get_settings
 
@@ -234,19 +235,24 @@ async def create_report(
     started = asyncio.get_running_loop().time()
     async with session(request, settings, account, started, attempt) as work:
         trip = await parse_request(request, EstimateRequest)
-        if trip.destination is not None:
-            raise EstimateError(422, "invalid_input", "Leave the destination blank for Anywhere.")
-        content = LIST.input(trip)
+        country = destination_key(trip.destination) if trip.destination is not None else None
+        prompt = LIST if country is None else COUNTRY_LIST
+        attempt.prompt_version = prompt.version
+        content = prompt.input(trip)
         day = (await report_time(work.engine)).date()
         report_id = uuid4()
 
         def accept(listing: AnywhereList) -> tuple[AnywhereReport, AnywhereList]:
+            if country is not None and any(
+                destination_key(option.destination) == country for option in listing.options
+            ):
+                raise ValueError("country name is not a city option")
             return listing.report(report_id, trip.budget_usd * 100), listing
 
         async with in_flight(work.engine, account.subject):
             await count_request(work.engine, account.subject, day, settings.ESTIMATE_DAILY_LIMIT)
             report, listing = await work.generate(
-                LIST, content, day, lambda: fixture_list(trip), accept
+                prompt, content, day, lambda: fixture_list(trip), accept
             )
             now = await report_time(work.engine)
             state = ReportState.from_list(report, listing, trip, now)

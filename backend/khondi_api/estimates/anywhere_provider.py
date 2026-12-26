@@ -1,6 +1,6 @@
 import json
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import Annotated
 
@@ -79,12 +79,13 @@ class Prompt[T: BaseModel]:
 
     def input(self, trip: EstimateInput, option: ReportOption | None = None) -> str:
         if option is None:
-            content = trip.model_dump_json(exclude={"destination"})
+            content = trip.model_dump_json(exclude_none=True)
         else:
             content = json.dumps(
                 {
                     "trip": trip.model_dump(mode="json", exclude={"budget_usd", "destination"}),
                     "destination": option.destination,
+                    **({"country": trip.destination} if trip.destination is not None else {}),
                     "amounts_cents": option.amounts.model_dump(),
                 },
                 ensure_ascii=False,
@@ -129,20 +130,31 @@ class Prompt[T: BaseModel]:
             return ProviderFailure(kind="invalid_output", usage=usage)
 
 
-LIST = Prompt(
-    "anywhere-list-v2",
-    _DATA_ONLY
-    + "Choose five distinct feasible places for the dates and party from the U.S. origin. "
+_LIST_OUTPUT = (
     "Use budget to choose destinations, never as a price target. Prefer places near or below it "
     "and choose the cheapest feasible places when needed. For each place give the place name, six "
     "independently estimated whole-dollar USD amounts for the whole party, and a reason in about "
     "12 words or fewer. " + _USD_ORDER + " Return only the structured fields. "
-    "No live prices or availability.",
+    "No live prices or availability."
+)
+LIST = Prompt(
+    "anywhere-list-v2",
+    _DATA_ONLY
+    + "Choose five distinct feasible places for the dates and party from the U.S. origin. "
+    + _LIST_OUTPUT,
     _CompactList,
     _parse_list,
     1500,
     4.7,
     2.0,
+)
+COUNTRY_LIST = replace(
+    LIST,
+    version="country-list-v1",
+    instructions=_DATA_ONLY
+    + "Choose five distinct real cities in the country given by destination. Each city must "
+    "be a feasible base for the dates and party from the U.S. origin. Exclude neighbourhoods, "
+    "regions, places outside the country, and the country's own name. " + _LIST_OUTPUT,
 )
 DETAIL = Prompt(
     "anywhere-detail-v1",
@@ -163,6 +175,8 @@ async def fixture_list(trip: EstimateInput) -> Result[AnywhereList]:
     result = await FixtureEstimateProvider().estimate(trip)
     if isinstance(result, ProviderFailure):
         return result
+    if len(result.estimate.options) != 5:
+        return ProviderFailure(kind="invalid_output", usage=result.usage)
     listing = AnywhereList.from_estimate(result.estimate)
     for option in listing.options:
         option.reason = " ".join(option.reason.split()[:12])
