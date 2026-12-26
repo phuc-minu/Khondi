@@ -27,7 +27,7 @@ There were 20 AI calls, ten lists and ten breakdowns, with no retries or failure
 ## What I checked by reading
 - All 50 places are real and in the requested country. Iceland's list includes small towns (Keflavík, Selfoss, Egilsstaðir). Each can be a base for a trip, and Iceland has few larger places.
 - The concern from the Part A review did not occur: no breakdown was refused for writing the country after the city name.
-- Five trips had all five cities over budget (France, the UK, Japan, Thailand and Morocco). All five still showed, each with its overage. Those budgets are deliberately low for the trip.
+- Five trips had all five cities over budget (France, the UK, Japan, Thailand and Morocco). All five still showed, each with its overage.
 - 5 of the 50 totals fall within 5% of the budget. This is an observation, not a pass rule.
 
 This sample covers ten countries. It does not prove every country gives five suitable cities. Prices are AI estimates and were not compared with real fares.
