@@ -1,6 +1,6 @@
 # Khondi Azure launch draft
 
-Local files only. The owner authorized writing Bicep, with no deployment. This draft uses West US 3 (Phoenix) and $35/$50/$75 alerts from the launch estimate, replacing the original West US 2 and $100 assumptions. Review these changes against ADR-0001 before any cloud action. Use a new dedicated resource group with USD billing. Never run these templates in complete mode.
+Local files only. The owner authorized writing Bicep, with no deployment. This draft uses West US 3 (Phoenix) and $75/$90/$100 alerts, replacing the original West US 2 and single $100 alert assumptions. Review these changes against ADR-0001 before any cloud action. Use a new dedicated resource group with USD billing. Never run these templates in complete mode.
 
 ## Local checks
 
@@ -15,76 +15,61 @@ Get-ChildItem *.bicep | ForEach-Object {
 
 Use only synthetic values for a local build-params check. The compiled parameter output contains plaintext inputs. Never save it, print it, or commit it. The password parameter in the ARM template is secure.
 
+## Private database network
+
+PostgreSQL has no public address. `main.bicep` puts it in its own delegated subnet of a virtual network, resolves its name through a private DNS zone, and runs the Container Apps environment in a second subnet of the same network. The web app stays public and the API internal. A laptop cannot connect to the database, so role setup runs as a job inside the network.
+
+A database cannot move between public and private access, and an environment cannot change its network, after creation. The network adds about $26 a month at West US 3 list prices: a standard load balancer $18.25, two public IP addresses $7.30 and the private DNS zone $0.50.
+
 ## Database roles (before the migration job)
 
-The Bicep creates the `khondi` database but no database roles. Create them before the migration job runs, or the application will not get the access it needs. They mirror `infra/postgres/init/10-app-role.sh`.
+`workloads.bicep` defines two manual jobs that run [database-setup.sh](database-setup.sh), each with its own identity that no app uses. Only the `db-setup` identity can read the administrator password; the `db-verify` identity can read only the migration password.
 
-- The application role must be named `khondi_app`. Migrations 0002 and 0003 grant table access only to that name and skip the grant without an error if the role is missing.
-- The migration role owns the tables. The code does not fix its name; these steps use `khondi_migrate`.
+| Job | When to run | What it does |
+| --- | --- | --- |
+| `<environmentName>-db-setup` | Before the first migration; safe to repeat | Creates `khondi_migrate` and `khondi_app`, sets their passwords and grants |
+| `<environmentName>-db-verify` | After each migration, before serving | Removes `khondi_app` access to `alembic_version`, then fails if `khondi_app` can still use it or can create objects, temporary tables included |
 
-In `psql`, connect to the `khondi` database as the server administrator. Create the roles:
+The application role must be named `khondi_app`. Migrations 0002 and 0003 grant table access only to that name and skip the grant without an error if the role is missing. New tables and sequences get the default grants automatically, so check each migration for any that the application should not access.
 
-```sql
-CREATE ROLE khondi_migrate LOGIN;
-CREATE ROLE khondi_app LOGIN;
+Store these secrets through a protected channel. Do not put `$$` in any of these passwords: Container Apps rewrites it, so a job would receive a different value.
+
+- `postgres-admin-password`: the same value as `KHONDI_PG_ADMIN_PASSWORD`.
+- `khondi-migrate-password` and `khondi-app-password`: one line each. Running `db-setup` again resets the role passwords to these values.
+- `migrations-database-url` (`khondi_migrate`) and `database-url` (`khondi_app`): connection strings holding the same two passwords, percent-encoded where needed. End both with `?sslmode=require`. Use exactly `require`: it is the only value for which every database connection verifies the server certificate.
+
+Import the job's client image once and note its digest for `postgresSha256`:
+
+```powershell
+az acr import --name <registry> --source docker.io/library/postgres:16-alpine --image postgres:16-alpine
+az acr repository show --name <registry> --image postgres:16-alpine --query digest -o tsv
 ```
 
-Set the passwords next. `\password` prompts for each one, so none is written to a file or shell history. Run each command on its own and answer both prompts before pasting anything else, or the prompt consumes the pasted lines:
+The second command prints `sha256:<digest>`. Pass only the 64 characters after `sha256:`.
 
-```sql
-\password khondi_migrate
+Start a job, then check that its execution reports `Succeeded`:
+
+```powershell
+az containerapp job start --name <environmentName>-db-setup --resource-group <resource-group>
+az containerapp job execution list --name <environmentName>-db-setup --resource-group <resource-group> --query "[].{name:name, status:properties.status}" -o table
 ```
 
-```sql
-\password khondi_app
-```
+Use `<environmentName>-db-verify` for the check.
 
-Then grant access:
+The Alpine image is used because it carries the public root certificates the jobs need to verify the server (`sslmode=verify-full`).
 
-```sql
-GRANT CONNECT ON DATABASE khondi TO khondi_migrate, khondi_app;
-REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-GRANT USAGE, CREATE ON SCHEMA public TO khondi_migrate;
-GRANT USAGE ON SCHEMA public TO khondi_app;
-```
+The roles and grants are tested locally by `scripts/tests/test_database_setup.py`. Check these during the first approved rollout, because they cannot be tested without Azure:
 
-Then reconnect as the migration role. This also prompts for a password, so run it on its own:
-
-```sql
-\connect khondi khondi_migrate
-```
-
-Continue only after `psql` reports that you are connected as user `khondi_migrate`. A failed `\connect` leaves you connected as the administrator, and the next block would then apply to the wrong role.
-
-Set the default privileges for the tables and sequences the migration role will create:
-
-```sql
-ALTER DEFAULT PRIVILEGES IN SCHEMA public
-  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO khondi_app;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public
-  GRANT USAGE, SELECT ON SEQUENCES TO khondi_app;
-```
-
-Store the `khondi_migrate` connection string as `migrations-database-url` and the `khondi_app` one as `database-url`. End both with `?sslmode=require`. Use exactly `require`: it is the only value for which every database connection verifies the server certificate.
-
-### After each migration, before serving
-
-The default privileges also cover Alembic's history table, so remove the application's access to it. Connected to `khondi` as `khondi_migrate`:
-
-```sql
-REVOKE ALL ON TABLE public.alembic_version FROM khondi_app;
-SELECT has_schema_privilege('khondi_app', 'public', 'CREATE'),
-       has_table_privilege('khondi_app', 'public.alembic_version', 'SELECT, INSERT, UPDATE, DELETE');
-```
-
-Both results must be `f`. New tables and sequences get the default grants automatically, so check each migration for any that the application should not access.
+- The server's name resolves to a private address from inside the environment.
+- Both jobs connect with certificate verification.
+- The Azure administrator can create the roles and make the grants. `db-setup` fails if a schema grant or the removal of temporary tables did not take effect.
 
 ## Future sequence requiring separate owner approval
 
-1. Review a resource group what-if, subscription, permissions and costs. Foundation inputs in single.bicepparam read KHONDI_SUFFIX (4–10 lowercase letters or digits), KHONDI_PG_ADMIN_PASSWORD, KHONDI_BUDGET_START (first of initial month at midnight UTC) and KHONDI_ALERT_EMAIL. Keep the start date stable. The main template provisions ACR Basic, a consumption environment, Key Vault, PostgreSQL 16 B1ms with 32 GB and seven-day local backups, workspace, Application Insights and actual-cost alerts. Budget alerts do not stop spending. Expect roughly $40/month at light load, before AI, registrar renewal and tax. Application Insights still needs telemetry integration.
-2. PostgreSQL starts with no allowed callers. Review current outbound IPs before adding individual entries to allowedIps. Do not allow all Azure services. Outbound addresses can change. Review stale rules explicitly because incremental updates will not delete them. Establish TLS-verified access and create the two roles in [Database roles](#database-roles-before-the-migration-job). Never give the apps admin credentials.
-3. Publish immutable khondi-api and khondi-web images to the registry. Pass the bare 64-character digest hex strings to workloads.bicep, plus registry, vault and environmentName from the foundation outputs and the same location. Prepopulate the vault through a protected channel. Keys are migrations-database-url for the job, database-url, clerk-jwt-key, account-log-hash-key and openai-api-key for the API, and clerk-publishable-key and clerk-secret-key for the web app. Each identity has registry pull and read access to only its named secrets. Allow time for RBAC propagation.
-4. The migration stage defines a manual job. It never starts it. Separately authorize a backup, migration execution and schema verification, then complete [the post-migration step](#after-each-migration-before-serving) before choosing serve. Use an API image with optional Redis support. With diagnostics off and REDIS_URL absent or empty, readiness checks PostgreSQL alone. A configured Redis endpoint must pass readiness. Queue diagnostics and the worker still require Redis. The local Compose stack retains both services. No Redis or worker is provisioned here. Both apps accept dev as their only hosted environment value. Complete a production settings review, verify Clerk domains and current AI prices and explicitly approve live usage before serving. The $20 AI setting is independent of Azure alerts.
+1. Review a resource group what-if, subscription, permissions and costs. Foundation inputs in single.bicepparam read KHONDI_SUFFIX (4–10 lowercase letters or digits), KHONDI_PG_ADMIN_PASSWORD, KHONDI_BUDGET_START (first of initial month at midnight UTC) and KHONDI_ALERT_EMAIL. Keep the start date stable. The main template provisions ACR Basic, a virtual network with a private DNS zone, a Container Apps environment with the Consumption profile, Key Vault, PostgreSQL 16 B1ms with 32 GB and seven-day local backups, workspace, Application Insights and actual-cost alerts. Budget alerts do not stop spending. Expect roughly $66/month at light load, before AI, registrar renewal and tax. Application Insights still needs telemetry integration.
+2. Confirm that PostgreSQL public network access is disabled. Never give the apps admin credentials.
+3. Publish immutable khondi-api and khondi-web images to the registry. Import the client image as described above. Pass the bare 64-character digest hex strings to workloads.bicep (apiSha256, webSha256 and postgresSha256), plus registry, vault, environmentName, databaseHost and databaseAdmin from the foundation outputs and the same location. Prepopulate the vault through a protected channel. Keys are postgres-admin-password, khondi-migrate-password and khondi-app-password for db-setup, khondi-migrate-password for db-verify, migrations-database-url for the migration job, database-url, clerk-jwt-key, account-log-hash-key and openai-api-key for the API, and clerk-publishable-key and clerk-secret-key for the web app. Each identity has registry pull and read access to only its named secrets. Allow time for RBAC propagation.
+4. The migration stage defines the database and migration jobs. It never starts them. Separately authorize each run. Run db-setup, take a backup, run the migration, verify the schema, then run db-verify and confirm it succeeded before choosing serve. Use an API image with optional Redis support. With diagnostics off and REDIS_URL absent or empty, readiness checks PostgreSQL alone. A configured Redis endpoint must pass readiness. Queue diagnostics and the worker still require Redis. The local Compose stack retains both services. No Redis or worker is provisioned here. Both apps accept dev as their only hosted environment value. Complete a production settings review, verify Clerk domains and current AI prices and explicitly approve live usage before serving. The $20 AI setting is independent of Azure alerts.
 5. Serve starts one warm replica per service and uses internal HTTPS for the API. Verify readiness and sign-in. Keep domainStage at default until DNS is ready. Use the ingressIp, hostname and verification outputs at the existing DNS provider. The optional dns.bicep manages apex A, www CNAME and asuid/asuid.www TXT in an existing Azure DNS zone. Review and back up all four record sets before use because it replaces their contents. No registrar transfer or nameserver change is included.
 6. After propagation choose verify to register both names, then request free managed certificates with certificates.bicep using the same environmentName, domain and location. Keep DigiCert validation reachable and check CAA. After issuance choose tls in workloads and retain it for subsequent updates. Verify both HTTPS names, renewal eligibility and HTTP redirects. Both hosts serve the app. A canonical www redirect would require a separate app change.
 7. Verify logs contain no sensitive values, test recovery and measure the five-card latency. For rollback restore the last working image digests and domain settings, then prior DNS records if needed. Check schema compatibility first. Restore databases to a separate server for verification. Resource removal, DNS edits and data restoration require their own approval.

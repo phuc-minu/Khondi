@@ -19,9 +19,6 @@ param budgetStart string
 @minLength(1)
 param alertEmail string
 
-@description('Reviewed egress IPv4 addresses only. Empty denies all.')
-param allowedIps string[] = []
-
 var tags = {
   app: 'khondi'
   environment: environmentName
@@ -35,6 +32,63 @@ var appInsightsName = 'khondi-${environmentName}-insights'
 var keyVaultName = 'khondi-${nameSuffix}-kv'
 var managedEnvironmentName = 'khondi-${environmentName}'
 var postgresName = 'khondi-${nameSuffix}-pg'
+// The database and the apps share this network. A database cannot move between public and
+// private access after it is created.
+resource network 'Microsoft.Network/virtualNetworks@2024-05-01' = {
+  name: 'khondi-${environmentName}-vnet'
+  location: location
+  properties: {
+    addressSpace: { addressPrefixes: ['10.0.0.0/24'] }
+    subnets: [
+      {
+        name: 'apps'
+        properties: {
+          addressPrefix: '10.0.0.0/27'
+          delegations: [
+            {
+              name: 'apps'
+              properties: { serviceName: 'Microsoft.App/environments' }
+            }
+          ]
+        }
+      }
+      {
+        name: 'database'
+        properties: {
+          addressPrefix: '10.0.0.32/28'
+          // Azure adds this for backups. Declared so a redeployment does not remove it.
+          serviceEndpoints: [
+            { service: 'Microsoft.Storage' }
+          ]
+          delegations: [
+            {
+              name: 'database'
+              properties: { serviceName: 'Microsoft.DBforPostgreSQL/flexibleServers' }
+            }
+          ]
+        }
+      }
+    ]
+  }
+  tags: tags
+}
+
+resource databaseZone 'Microsoft.Network/privateDnsZones@2020-06-01' = {
+  name: '${nameSuffix}.private.postgres.database.azure.com'
+  location: 'global'
+  tags: tags
+}
+
+resource databaseZoneLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2020-06-01' = {
+  parent: databaseZone
+  name: 'khondi-${environmentName}'
+  location: 'global'
+  properties: {
+    registrationEnabled: false
+    virtualNetwork: { id: network.id }
+  }
+}
+
 resource acr 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
   name: acrName
   location: location
@@ -107,9 +161,14 @@ resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
       geoRedundantBackup: 'Disabled'
     }
     highAvailability: { mode: 'Disabled' }
-    network: { publicNetworkAccess: 'Enabled' }
+    network: {
+      publicNetworkAccess: 'Disabled'
+      delegatedSubnetResourceId: resourceId('Microsoft.Network/virtualNetworks/subnets', network.name, 'database')
+      privateDnsZoneArmResourceId: databaseZone.id
+    }
   }
   tags: tags
+  dependsOn: [databaseZoneLink]
 }
 
 resource database 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-01' = {
@@ -121,19 +180,20 @@ resource database 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-0
   }
 }
 
-resource firewall 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2024-08-01' = [for ip in allowedIps: if (ip != '0.0.0.0') {
-  parent: postgres
-  name: 'approved-${replace(ip, '.', '-')}'
-  properties: {
-    startIpAddress: ip
-    endIpAddress: ip
-  }
-}]
-
 resource managedEnvironment 'Microsoft.App/managedEnvironments@2024-03-01' = {
   name: managedEnvironmentName
   location: location
   properties: {
+    workloadProfiles: [
+      {
+        name: 'Consumption'
+        workloadProfileType: 'Consumption'
+      }
+    ]
+    vnetConfiguration: {
+      infrastructureSubnetId: resourceId('Microsoft.Network/virtualNetworks/subnets', network.name, 'apps')
+      internal: false
+    }
     appLogsConfiguration: {
       destination: 'log-analytics'
       logAnalyticsConfiguration: {
@@ -146,7 +206,7 @@ resource managedEnvironment 'Microsoft.App/managedEnvironments@2024-03-01' = {
 }
 
 // One budget per threshold avoids rounding dollar amounts to percentages.
-resource budgets 'Microsoft.Consumption/budgets@2023-05-01' = [for amount in [35, 50, 75]: {
+resource budgets 'Microsoft.Consumption/budgets@2023-05-01' = [for amount in [75, 90, 100]: {
   name: 'khondi-${amount}-monthly'
   properties: {
     category: 'Cost'
@@ -168,4 +228,5 @@ output registry string = acr.name
 output vault string = keyVault.name
 output environment string = managedEnvironment.name
 output databaseHost string = postgres.properties.fullyQualifiedDomainName
+output databaseAdmin string = postgresAdminLogin
 output ingressIp string = managedEnvironment.properties.staticIp
