@@ -23,6 +23,8 @@ from khondi_api.estimates.schemas import (
 )
 from khondi_api.settings import Settings
 
+ATTEMPT_TIMEOUT_SECONDS = 20
+
 
 class BreakdownItem(BaseModel):
     label: BreakdownLabel
@@ -94,6 +96,29 @@ def price(settings: Settings, input_tokens: int, output_tokens: int) -> Decimal:
     )
 
 
+def validated_options(
+    trip: EstimateInput, options: list[ProviderOption]
+) -> list[BudgetOption] | None:
+    if len(options) != (5 if trip.destination is None else 1):
+        return None
+    if trip.destination is not None and destination_key(options[0].destination) != destination_key(
+        trip.destination
+    ):
+        return None
+    budget = trip.budget_usd * 100
+    generated_at = datetime.now(UTC)
+    summaries = [budget_option(option, budget, generated_at) for option in options]
+    if any(
+        line.amount_cents > 10 * budget
+        or sum(item.amount_cents for item in line.breakdown) != line.amount_cents
+        for option in summaries
+        for line in option.lines
+    ):
+        return None
+    summaries.sort(key=lambda option: budget_order(option.difference_cents, option.total_cents))
+    return summaries
+
+
 async def generate(
     provider: EstimateProvider, trip: EstimateInput, settings: Settings, attempt: Attempt
 ) -> BudgetEstimate:
@@ -114,7 +139,7 @@ async def generate(
                 + attempt_ceiling
             )
         try:
-            async with timeout(20):
+            async with timeout(ATTEMPT_TIMEOUT_SECONDS):
                 result = await provider.estimate(trip)
         except TimeoutError:
             raise EstimateError(
@@ -142,23 +167,9 @@ async def generate(
                 "The estimate provider is unavailable.",
                 reason=result.kind,
             )
-        options = result.estimate.options
-        if len(options) != (5 if trip.destination is None else 1):
+        summaries = validated_options(trip, result.estimate.options)
+        if summaries is None:
             continue
-        if trip.destination is not None and destination_key(
-            options[0].destination
-        ) != destination_key(trip.destination):
-            continue
-        generated_at = datetime.now(UTC)
-        summaries = [budget_option(option, budget, generated_at) for option in options]
-        if any(
-            line.amount_cents > 10 * budget
-            or sum(item.amount_cents for item in line.breakdown) != line.amount_cents
-            for option in summaries
-            for line in option.lines
-        ):
-            continue
-        summaries.sort(key=lambda option: budget_order(option.difference_cents, option.total_cents))
         return BudgetEstimate(
             estimate_id=attempt.id,
             budget_cents=budget,
