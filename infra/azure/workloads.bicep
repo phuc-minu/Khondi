@@ -11,6 +11,14 @@ param apiSha256 string
 @minLength(64)
 @maxLength(64)
 param webSha256 string
+@description('databaseHost output of main.bicep.')
+param databaseHost string
+@description('databaseAdmin output of main.bicep.')
+param databaseAdmin string
+@description('Digest of the postgres:16-alpine image imported into the registry.')
+@minLength(64)
+@maxLength(64)
+param postgresSha256 string
 @allowed(['migration', 'serve'])
 param stage string = 'migration'
 
@@ -95,6 +103,93 @@ resource migrate 'Microsoft.App/jobs@2024-03-01' = {
     }
   }
 }
+
+// Only the setup identity can read the administrator password. No app uses either identity.
+var databaseJobs = [
+  {
+    mode: 'roles'
+    name: '${environmentName}-db-setup'
+    identity: '${environmentName}-db-id'
+    secrets: [
+      { variable: 'PGADMIN_PASSWORD', key: 'postgres-admin-password' }
+      { variable: 'MIGRATE_PASSWORD', key: 'khondi-migrate-password' }
+      { variable: 'APP_PASSWORD', key: 'khondi-app-password' }
+    ]
+  }
+  {
+    mode: 'verify'
+    name: '${environmentName}-db-verify'
+    identity: '${environmentName}-db-verify-id'
+    secrets: [
+      { variable: 'MIGRATE_PASSWORD', key: 'khondi-migrate-password' }
+    ]
+  }
+]
+module databaseIdentities './identity.bicep' = [for job in databaseJobs: {
+  name: 'identity-database-${job.mode}'
+  params: {
+    location: location
+    name: job.identity
+    registry: registry
+    vault: vault
+    secretNames: map(job.secrets, secret => secret.key)
+  }
+}]
+resource databaseSetup 'Microsoft.App/jobs@2024-03-01' = [for (job, i) in databaseJobs: {
+  name: job.name
+  location: location
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: {
+      '${resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', job.identity)}': {}
+    }
+  }
+  properties: {
+    environmentId: env.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      triggerType: 'Manual'
+      replicaTimeout: 300
+      replicaRetryLimit: 0
+      manualTriggerConfig: {
+        parallelism: 1
+        replicaCompletionCount: 1
+      }
+      registries: [
+        {
+          server: acr.properties.loginServer
+          identity: databaseIdentities[i].outputs.id
+        }
+      ]
+      secrets: [for secret in job.secrets: {
+        name: secret.key
+        identity: databaseIdentities[i].outputs.id
+        keyVaultUrl: '${kv.properties.vaultUri}secrets/${secret.key}'
+      }]
+    }
+    template: {
+      containers: [
+        {
+          name: 'database'
+          image: '${acr.properties.loginServer}/postgres@sha256:${postgresSha256}'
+          command: ['/bin/sh', '-c', loadTextContent('database-setup.sh'), 'database-setup.sh', job.mode]
+          resources: {
+            cpu: json('0.25')
+            memory: '0.5Gi'
+          }
+          env: concat([
+            { name: 'PGHOST', value: databaseHost }
+            { name: 'PGDATABASE', value: 'khondi' }
+            // Verifies the server certificate and host name against the image's CA bundle.
+            { name: 'PGSSLMODE', value: 'verify-full' }
+            { name: 'PGSSLROOTCERT', value: 'system' }
+            { name: 'PGADMIN_USER', value: databaseAdmin }
+          ], map(job.secrets, secret => { name: secret.variable, secretRef: secret.key }))
+        }
+      ]
+    }
+  }
+}]
 
 module apiIdentity './identity.bicep' = if (stage == 'serve') {
   name: 'identity-api'
