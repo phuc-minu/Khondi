@@ -37,7 +37,7 @@ One line per task. Updated in the same commit as each handoff file. The PR label
 | [T0033](T0033-fast-options/) | Anywhere in under five seconds (epic #94, after T0032) | merged; repeat live timing run passed (10 of 10) | #125 (v1), #133 (v2), #143 (v3) | #129, #134, #138 (B1), #139 (B2), #140 (C), #145 (v3) | `36-timing-report-2.md` |
 | [T0037](T0037-country-city-options/) | Five city options for a country (epic #94, after T0035) | merged; live run passed (10 of 10) | #149 (spec v1) | [#150](https://github.com/phuc-minu/Khondi/pull/150), [#152](https://github.com/phuc-minu/Khondi/pull/152) | `09-live-run.md` |
 | [T0031](T0031-destination-options/) | Five destination options (epic #94, after T0030) | merged (re-run: budget-anchoring defect, follow-up needed) | #118 (spec v1) | [Draft PR](https://github.com/phuc-minu/Khondi/pulls?q=is%3Apr+head%3Acodex%2FT0031-destination-options) | `05-merge-record.md` |
-| [T0032](T0032-prompt-v4/) | Estimates must not anchor to the budget (prompt v4) (epic #94) | prompt merged, comparison runner needs Claude review | #124 (spec v1) | #126 | `06-codex-handoff.md` |
+| [T0032](T0032-prompt-v4/) | Estimates must not anchor to the budget (prompt v4) (epic #94) | merged; live comparison pending | #124 (spec v1) | #126, #157 | `08-merge-record.md` |
 | [T0034](T0034-azure-launch/) | Azure launch Bicep draft | merged | owner chat instructions (no spec PR) | #128, #141, #144 | `06-merge-record.md`, `10-merge-record.md` |
 | [T0035](T0035-affordable-first/) | Show affordable places first (epic #94) | merged | #143 (spec v1) | [#148](https://github.com/phuc-minu/Khondi/pull/148) | `08-merge-record.md` |
 | [T0036](T0036-private-database/) | Private database network | merged | #146 (spec v1) | #151 | `12-merge-record.md` |
