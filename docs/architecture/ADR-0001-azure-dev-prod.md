@@ -31,7 +31,7 @@ Use Bicep rather than Terraform because the target is Azure-native, the reposito
 - Container Apps Job for migrations, run as a gated release step before API revision activation.
 - A virtual network with one subnet for the Container Apps environment (a workload profiles environment using the Consumption profile) and one for PostgreSQL.
 - PostgreSQL Flexible Server with private access only, resolved through a private DNS zone; public network access is disabled. Application role separate from migration/schema-owner role.
-- Manual Container Apps jobs create the database roles and check the application's privileges after each migration, using an identity that no app shares.
+- Manual Container Apps jobs create the database roles and check the application's privileges after each migration, each with its own identity that no app shares.
 - One Key Vault; Container Apps managed identity reads secrets. GitHub Actions never receives database passwords.
 - One Log Analytics workspace and Application Insights/Azure Monitor; use short retention and aggressive redaction/sampling.
 - Optional Front Door/WAF only when traffic, custom-domain, or threat requirements justify its fixed cost; initial deployment can use Container Apps ingress plus DNS/TLS.
