@@ -15,6 +15,7 @@ const estimateTitle = "Get an AI trip estimate";
 const originLabel = "Leaving from (U.S. city or airport)";
 const destination = "Tokyo, Japan";
 const budgetLabel = "Your total budget (USD)";
+const destinationHint = "Enter a city for one estimate or a country for five city ideas. Leave blank for five ideas anywhere.";
 
 function dateIn(days: number): string {
   const date = new Date();
@@ -244,13 +245,13 @@ signedInTest("keeps keyboard, focus and axe behavior usable through validation, 
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto("/budget");
   const destinationInput = page.getByRole("textbox", { name: "Destination" });
-  await expect(destinationInput).toHaveAccessibleDescription("Leave blank for five ideas");
+  await expect(destinationInput).toHaveAccessibleDescription(destinationHint);
   await checkLayout(page);
   await destinationInput.fill("x");
   await submit(page);
   await expect(page.locator("form").getByRole("alert")).toBeFocused();
   await expect(page.getByLabel(originLabel)).toHaveAccessibleDescription("Enter a U.S. city or airport using 2 to 80 characters.");
-  await expect(destinationInput).toHaveAccessibleDescription("Leave blank for five ideas Enter a destination using 2 to 80 characters.");
+  await expect(destinationInput).toHaveAccessibleDescription(`${destinationHint} Enter a destination using 2 to 80 characters.`);
   await expect(page.getByLabel("Start date")).toHaveAttribute("aria-invalid", "true");
   await expect(page.getByLabel("End date")).toHaveAttribute("aria-invalid", "true");
   await expect(page.getByLabel(budgetLabel)).toHaveAttribute("aria-invalid", "true");
