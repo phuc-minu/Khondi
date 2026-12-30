@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as list } from "../src/app/api/budget/anywhere/route";
 import { POST as detail } from "../src/app/api/budget/anywhere/detail/route";
-import { reportTokenLimit } from "../src/lib/anywhere";
+import { allOverBudgetMessage, anywhereReportAnswer, reportTokenLimit } from "../src/lib/anywhere";
 import fixture from "../e2e/fixtures/budget-options.json";
 
 const { auth, log } = vi.hoisted(() => ({ auth: vi.fn(), log: vi.fn() }));
@@ -19,6 +19,22 @@ const report = {
   report_token: selection.report_token, expires_at: "2026-12-24T12:30:00Z",
   options: [3, 2, 0, 1, 4].map((index) => closestFirst[index]),
 };
+
+it.each([
+  [10_000, "None of these estimates fit your $100 budget."],
+  [280_000, undefined],
+  [280_100, undefined],
+])("only reports an over-budget list when every estimate exceeds %s cents", (budget_cents, message) => {
+  const answer = anywhereReportAnswer(200, {
+    ...report, budget_cents, options: report.options.map((entry) => ({
+      ...entry, difference_cents: budget_cents - entry.total_cents,
+      status: budget_cents > entry.total_cents ? "under" : budget_cents === entry.total_cents ? "on" : "over",
+    })),
+  });
+  if (!answer || "code" in answer) throw new Error("Invalid Anywhere fixture report");
+  expect(allOverBudgetMessage(answer)).toBe(message);
+});
+
 const upstream = vi.fn<typeof fetch>();
 
 function request(body: string, contentType = "application/json; charset=utf-8") {

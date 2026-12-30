@@ -19,7 +19,12 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from khondi_api.auth import VerifiedAccount, verify_session
 from khondi_api.db import make_engine
-from khondi_api.estimates.anywhere import AnywhereList, AnywhereReport, DetailSelection
+from khondi_api.estimates.anywhere import (
+    AnywhereList,
+    AnywhereReport,
+    DetailSelection,
+    matches_origin,
+)
 from khondi_api.estimates.anywhere_provider import (
     COUNTRY_LIST,
     DETAIL,
@@ -36,7 +41,13 @@ from khondi_api.estimates.claims import DetailClaim, report_time
 from khondi_api.estimates.limits import count_request, in_flight, reserve, settle
 from khondi_api.estimates.report_token import ReportState, sign_report, verify_report
 from khondi_api.estimates.routes import EstimateRequest, parse_request, request_schema
-from khondi_api.estimates.schemas import ProviderFailure, ProviderOption, destination_key
+from khondi_api.estimates.schemas import (
+    Category,
+    EstimateInput,
+    ProviderFailure,
+    ProviderOption,
+    destination_key,
+)
 from khondi_api.estimates.service import BudgetOption, budget_option
 from khondi_api.settings import Settings, get_settings
 
@@ -58,6 +69,54 @@ def unavailable(reason: str = "unavailable") -> EstimateError:
 
 def cost(input_tokens: int, output_tokens: int) -> int:
     return ceil(Decimal("0.10") * input_tokens + Decimal("0.50") * output_tokens)
+
+
+def check_list(listing: AnywhereList, trip: EstimateInput, country: str | None) -> None:
+    traveller_nights = (trip.adults + trip.children) * (trip.end_date - trip.start_date).days
+    counts = {
+        "lodging_below_minimum": sum(
+            option.amounts.lodging < 1500 * traveller_nights for option in listing.options
+        ),
+        "food_below_minimum": sum(
+            option.amounts.food < 1000 * traveller_nights for option in listing.options
+        ),
+        "origin_match": sum(
+            matches_origin(trip.origin, option.destination) for option in listing.options
+        ),
+        "country_name": sum(
+            destination_key(option.destination) == country for option in listing.options
+        ),
+    }
+    for reason, count in counts.items():
+        if count:
+            logger.info("anywhere.list_refused", extra={"reason": reason, "count": count})
+    if any(counts.values()):
+        raise ValueError("list validation failed")
+
+
+def write_detail_basis(detail: BudgetOption, trip: EstimateInput) -> None:
+    people = trip.adults + trip.children
+    travellers = f"{people} {'traveller' if people == 1 else 'travellers'}"
+    nights = (trip.end_date - trip.start_date).days
+    stay = f"{nights} {'night' if nights == 1 else 'nights'}"
+    basis: dict[Category, str] = {
+        "Flights": f"Estimated round-trip airfare for {travellers}.",
+        "Lodging": f"Estimated lodging for {travellers} for {stay}.",
+        "Food": f"Estimated meals for {travellers} across the trip.",
+        "Local transport": "Estimated ground travel for the trip, including any travel to and "
+        "from the destination by road or rail.",
+        "Activities": "Estimated activities for the group.",
+        "Other": "Estimated additional trip expenses.",
+    }
+    zero_basis: dict[Category, str] = {
+        "Flights": "No airfare assumed.",
+        "Local transport": "No ground transport costs assumed.",
+        "Activities": "No paid activities assumed.",
+        "Other": "No other expenses assumed.",
+    }
+    for line in detail.lines:
+        text = basis[line.category]
+        line.basis = zero_basis.get(line.category, text) if line.amount_cents == 0 else text
 
 
 async def track_anywhere(
@@ -243,10 +302,7 @@ async def create_report(
         report_id = uuid4()
 
         def accept(listing: AnywhereList) -> tuple[AnywhereReport, AnywhereList]:
-            if country is not None and any(
-                destination_key(option.destination) == country for option in listing.options
-            ):
-                raise ValueError("country name is not a city option")
+            check_list(listing, trip, country)
             return listing.report(report_id, trip.budget_usd * 100), listing
 
         async with in_flight(work.engine, account.subject):
@@ -289,7 +345,9 @@ async def create_detail(
 
         def accept(detail: ProviderOption) -> BudgetOption:
             option.check_detail(detail)
-            return budget_option(detail, state.trip.budget_usd * 100, now)
+            estimate = budget_option(detail, state.trip.budget_usd * 100, now)
+            write_detail_basis(estimate, state.trip)
+            return estimate
 
         try:
             detail = await work.generate(

@@ -20,6 +20,14 @@ def budget_order(difference_cents: int, total_cents: int) -> tuple[bool, int]:
     return difference_cents < 0, total_cents
 
 
+def matches_origin(origin: str, destination: str) -> bool:
+    origin_parts = [part.strip() for part in destination_key(origin).split(",")]
+    destination_parts = [part.strip() for part in destination_key(destination).split(",")]
+    if len(origin_parts) == 1 or len(destination_parts) == 1:
+        return origin_parts[0] == destination_parts[0]
+    return origin_parts == destination_parts
+
+
 class CategoryAmounts(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, serialize_by_alias=True)
 
