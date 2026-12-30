@@ -5,6 +5,7 @@
 }
 
 .page h1 { margin: 0 0 var(--space-4); font-weight: 400; }
+.question { margin-block-end: var(--space-3); }
 .hint { margin: 0 0 var(--space-1); color: var(--color-text-muted); }
 .page h2, .page h3, .page p, .page li, .costs td { overflow-wrap: anywhere; }
 .options { display: grid; gap: var(--space-3); padding: 0; list-style: none; }

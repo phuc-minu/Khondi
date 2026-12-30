@@ -212,7 +212,7 @@ export function BudgetPlanner({ useAnywhere }: { useAnywhere: boolean }): React.
               <> Try again after <time dateTime={error.resets_at}>{new Date(error.resets_at).toLocaleString()}</time>.</>
             )}
           </p>}
-          {question && <section aria-labelledby="destination-question">
+          {question && <section className={styles.question} aria-labelledby="destination-question">
             <h2 id="destination-question" ref={questionHeading} tabIndex={-1}>{question.title}</h2>
             <div className={shared.actions}>
               {question.choices.map((choice) => <button key={choice} type="button" className={`${buttons.button} ${buttons.secondary}`}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countries, countryKey, countryQuestion, exactCountry, listCountry } from "../src/lib/countries";
+import { countries, countryKey, countryQuestion, exactCountry, listCountry, questionChoices } from "../src/lib/countries";
 
 const additions = ["Kosovo", "Palestine", "Taiwan", "Vatican City", "England", "Scotland", "Wales", "Northern Ireland"];
 const singleEstimates = [
@@ -9,6 +9,7 @@ const singleEstimates = [
   "São Tomé and Príncipe", "Seychelles", "Tonga", "Tuvalu",
 ];
 const otherPlaces = [
+  "Britan", "Trinidad (island)", "Trinidad, Cuba", "Trinidad, Colorado", "Macedonia, Greece",
   "Bali", "Oran", "Perth", "Granada", "Parma", "Paris, France", "Mexico City", "California", "Tuscany", "Europe",
   "Alabama", "Alaska", "Arizona", "Arkansas", "Colorado", "Connecticut", "Delaware", "Florida", "Hawaii", "Idaho",
   "Illinois", "Indiana", "Iowa", "Kansas", "Kentucky", "Louisiana", "Maine", "Maryland", "Massachusetts",
@@ -37,6 +38,12 @@ describe("country coverage", () => {
     expect(countries.filter(([, handling]) => handling === "estimate").map(([name]) => countryKey(name)).sort())
       .toEqual(singleEstimates.map(countryKey).sort());
     const keys = countries.flatMap(([name, , ...aliases]) => [name, ...aliases].map(countryKey));
+    const questions = questionChoices.map(([name]) => countryKey(name));
+    expect(new Set(questions).size).toBe(questions.length);
+    for (const [name] of questionChoices) {
+      const match = exactCountry(name);
+      if (match) expect(match).toEqual({ name, handling: "question" });
+    }
     expect(new Set(keys).size).toBe(keys.length);
   });
 
@@ -60,6 +67,11 @@ describe("country coverage", () => {
     ["Ivory Coast", "Côte d’Ivoire"], ["Swaziland", "Eswatini"], ["Cape Verde", "Cabo Verde"],
     ["East Timor", "Timor-Leste"], ["South Korea", "South Korea"], ["North Korea", "North Korea"],
     ["England", "England"], ["Scotland", "Scotland"], ["Wales", "Wales"], ["Northern Ireland", "Northern Ireland"],
+    ["Britain", "the United Kingdom"], ["Bosnia", "Bosnia and Herzegovina"],
+    ["Bosnia & Herzegovina", "Bosnia and Herzegovina"], ["Trinidad & Tobago", "Trinidad and Tobago"],
+    ["Republic of Congo", "the Republic of the Congo"], ["Congo Republic", "the Republic of the Congo"],
+    ["Democratic Republic of Congo", "the Democratic Republic of the Congo"],
+    ["Trinidad and Tobago", "Trinidad and Tobago"], ["North Macedonia", "North Macedonia"],
     ["Mexico", "Mexico"], ["Georgia (country)", "Georgia"], ["Luxembourg (country)", "Luxembourg"],
   ])("uses %s for five ideas in %s", (input, name) => {
     expect(listCountry(input)).toBe(name);
@@ -69,10 +81,13 @@ describe("country coverage", () => {
   it.each([
     ["Georgia", ["Georgia (country)", "Georgia (U.S. state)"]],
     ["Luxembourg", ["Luxembourg (country)", "Luxembourg City"]],
+    ["Trinidad", ["Trinidad and Tobago", "Trinidad (island)", "Trinidad, Cuba", "Trinidad, Colorado"]],
+    ["Macedonia", ["North Macedonia", "Macedonia, Greece"]],
     ["Congo", ["Democratic Republic of the Congo", "Republic of the Congo"]],
   ])("asks Which %s? only for the unqualified name", (name, choices) => {
     expect(listCountry(name)).toBeUndefined();
     expect(countryQuestion(name)).toEqual({ title: `Which ${name}?`, choices });
+    expect(countryQuestion(` THE   ${name.toUpperCase()}. `)).toEqual(countryQuestion(name));
     for (const choice of choices) expect(countryQuestion(choice)).toBeUndefined();
   });
 });

@@ -8,6 +8,10 @@ const estimates = await fixture("budget-options");
 const errors = await fixture("budget-errors");
 const calls = new Map();
 const cityLists = new Map([
+  ["britain", ["London", "Liverpool", "Bristol", "Glasgow", "Cardiff"]],
+  ["bosnia", ["Sarajevo", "Mostar", "Tuzla", "Zenica", "Banja Luka"]],
+  ["trinidad and tobago", ["Port of Spain", "San Fernando", "Arima", "Chaguanas", "Scarborough"]],
+  ["north macedonia", ["Skopje", "Ohrid", "Bitola", "Prilep", "Tetovo"]],
   ["france", ["Paris", "Lyon", "Nice", "Bordeaux", "Toulouse"]],
   ["georgia (country)", ["Tbilisi", "Batumi", "Kutaisi", "Gori", "Telavi"]],
   ["luxembourg (country)", ["Luxembourg City", "Esch-sur-Alzette", "Differdange", "Dudelange", "Ettelbruck"]],

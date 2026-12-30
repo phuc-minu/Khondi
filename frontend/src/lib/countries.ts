@@ -22,7 +22,7 @@ export const countries: readonly Country[] = [
   ["Benin", "cities"],
   ["Bhutan", "cities"],
   ["Bolivia", "cities", "Plurinational State of Bolivia"],
-  ["Bosnia and Herzegovina", "cities", "Bosnia-Herzegovina"],
+  ["Bosnia and Herzegovina", "cities", "Bosnia-Herzegovina", "Bosnia", "Bosnia & Herzegovina"],
   ["Botswana", "cities"],
   ["Brazil", "cities"],
   ["Brunei", "cities", "Brunei Darussalam"],
@@ -45,7 +45,7 @@ export const countries: readonly Country[] = [
   ["Cuba", "cities"],
   ["Cyprus", "cities"],
   ["Czechia", "cities", "Czech Republic"],
-  ["the Democratic Republic of the Congo", "cities", "DR Congo", "DRC", "Congo-Kinshasa"],
+  ["the Democratic Republic of the Congo", "cities", "DR Congo", "DRC", "Congo-Kinshasa", "Democratic Republic of Congo"],
   ["Denmark", "cities"],
   ["Djibouti", "cities"],
   ["Dominica", "estimate"],
@@ -144,7 +144,7 @@ export const countries: readonly Country[] = [
   ["Poland", "cities"],
   ["Portugal", "cities"],
   ["Qatar", "cities"],
-  ["the Republic of the Congo", "cities", "Congo-Brazzaville"],
+  ["the Republic of the Congo", "cities", "Congo-Brazzaville", "Republic of Congo", "Congo Republic"],
   ["Romania", "cities"],
   ["Russia", "cities", "Russian Federation"],
   ["Rwanda", "cities"],
@@ -182,7 +182,7 @@ export const countries: readonly Country[] = [
   ["Timor-Leste", "cities", "Timor Leste", "East Timor"],
   ["Togo", "cities"],
   ["Tonga", "estimate"],
-  ["Trinidad and Tobago", "cities"],
+  ["Trinidad and Tobago", "cities", "Trinidad & Tobago"],
   ["Tunisia", "cities"],
   ["Turkey", "cities", "Türkiye"],
   ["Turkmenistan", "cities"],
@@ -190,7 +190,7 @@ export const countries: readonly Country[] = [
   ["Uganda", "cities"],
   ["Ukraine", "cities"],
   ["the United Arab Emirates", "cities", "UAE"],
-  ["the United Kingdom", "cities", "UK", "Great Britain", "United Kingdom of Great Britain and Northern Ireland"],
+  ["the United Kingdom", "cities", "UK", "Great Britain", "Britain", "United Kingdom of Great Britain and Northern Ireland"],
   ["the United States", "cities", "United States of America", "USA", "US", "America"],
   ["Uruguay", "cities"],
   ["Uzbekistan", "cities"],
@@ -226,11 +226,15 @@ export function listCountry(destination: string) {
 
 export type CountryQuestion = { title: string; choices: readonly string[]; allowTyped?: boolean };
 
-const questions = new Map<string, readonly string[]>([
-  ["georgia", ["Georgia (country)", "Georgia (U.S. state)"]],
-  ["luxembourg", ["Luxembourg (country)", "Luxembourg City"]],
-  ["congo", ["Democratic Republic of the Congo", "Republic of the Congo"]],
-]);
+export const questionChoices: readonly [string, readonly string[]][] = [
+  ["Georgia", ["Georgia (country)", "Georgia (U.S. state)"]],
+  ["Luxembourg", ["Luxembourg (country)", "Luxembourg City"]],
+  ["Congo", ["Democratic Republic of the Congo", "Republic of the Congo"]],
+  ["Trinidad", ["Trinidad and Tobago", "Trinidad (island)", "Trinidad, Cuba", "Trinidad, Colorado"]],
+  ["Macedonia", ["North Macedonia", "Macedonia, Greece"]],
+];
+const questions = new Map(questionChoices.map(([name, choices]) =>
+  [countryKey(name), { title: `Which ${name}?`, choices }] as const));
 
 const letter = /^\p{L}$/u;
 const letters = (value: string) => value.match(/\p{L}/gu)?.length ?? 0;
@@ -253,8 +257,8 @@ function oneEdit(left: string, right: string) {
 
 export function countryQuestion(destination: string): CountryQuestion | undefined {
   const key = countryKey(destination);
-  const choices = questions.get(key);
-  if (choices) return { title: `Which ${exact.get(key)?.name ?? "Congo"}?`, choices };
+  const question = questions.get(key);
+  if (question) return question;
   if (exact.has(key) || letters(key) < 6) return undefined;
 
   const candidates = countries.filter(([name]) => {
