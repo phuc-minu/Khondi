@@ -333,7 +333,7 @@ def _report(run: Comparison, skipped: list[Vendor]) -> str:
         )
     else:
         for candidate in run.candidates:
-            report.extend(_t0032_report(candidate, nola, extra))
+            report.extend(_t0032_report(candidate, extra))
     return "\n".join(report) + "\n"
 
 
@@ -341,7 +341,7 @@ def _table_text(value: str) -> str:
     return escape(" ".join(value.splitlines())).replace("|", "&#124;")
 
 
-def _t0032_report(candidate: Candidate, nola: list[ComparisonCase], extra: ExtraCases) -> list[str]:
+def _t0032_report(candidate: Candidate, extra: ExtraCases) -> list[str]:
     ratios: list[Fraction] = []
     report = [
         "",
@@ -406,25 +406,6 @@ def _t0032_report(candidate: Candidate, nola: list[ComparisonCase], extra: Extra
             f"Sum of returned category amounts ${total:.2f}."
             for index, destination, total in rejected
         )
-    count = sum(len(options) for options in candidate.options.values())
-    report.extend(
-        [
-            "",
-            f"Summaries available for manual #127 review: {count}. "
-            "Computed near means within 5% of the budget, inclusive.",
-            "",
-            "| Case | Destination | Computed status | Provider summary |",
-            "| --- | --- | --- | --- |",
-        ]
-    )
-    for case in (*nola, *extra.named, *extra.blank):
-        for option in candidate.options.get(case.id, []):
-            near_budget = abs(option.difference_cents) <= case.trip.budget_usd * 100 * _NEAR_BUDGET
-            status = "near" if near_budget else option.status
-            report.append(
-                f"| {case.id} | {_table_text(option.destination)} | {status} "
-                f"| {_table_text(option.summary)} |"
-            )
     return report
 
 

@@ -36,18 +36,15 @@ class CategoryAmounts(BaseModel):
             {line.category: int(line.amount_usd * 100) for line in detail.lines}
         )
 
-    def total(self, budget_cents: int) -> int:
-        values = (
-            self.flights,
-            self.lodging,
-            self.food,
-            self.local_transport,
-            self.activities,
-            self.other,
+    def total(self) -> int:
+        return (
+            self.flights
+            + self.lodging
+            + self.food
+            + self.local_transport
+            + self.activities
+            + self.other
         )
-        if max(values) > 10 * budget_cents:
-            raise ValueError("category exceeds estimate limit")
-        return sum(values)
 
 
 class AnywherePrice(BaseModel):
@@ -123,7 +120,7 @@ class AnywhereList(BaseModel):
     def report(self, report_id: UUID, budget_cents: int) -> AnywhereReport:
         cards = []
         for index, option in enumerate(self.options):
-            total = option.amounts.total(budget_cents)
+            total = option.amounts.total()
             difference = budget_cents - total
             cards.append(
                 AnywhereCard(

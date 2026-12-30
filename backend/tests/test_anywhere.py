@@ -211,8 +211,6 @@ def test_invalid_cents(value: object) -> None:
 
 def test_invalid_list() -> None:
     listing = AnywhereList.from_estimate(sample().estimate)
-    with pytest.raises(ValueError, match="limit"):
-        listing.report(uuid4(), 10_000)
     data = json.loads(listing.model_dump_json())
     with pytest.raises(ValidationError):
         AnywhereList.model_validate({**data, "currency": "EUR"})

@@ -11,8 +11,8 @@ vi.mock("../src/log", () => ({ log }));
 const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 const trip = { origin: " SFO ", destination: null, start_date: day(2), end_date: day(5), adults: 2, children: 0, budget_usd: 3000 };
 const selection = { report_token: "fixture.token", option_index: 3 };
-const closestFirst = fixture.options.map(({ destination, summary, total_cents, difference_cents, status, label }, index) => ({
-  option_index: index, destination, reason: summary, total_cents, difference_cents, status, label,
+const closestFirst = fixture.options.map(({ destination, total_cents, difference_cents, status, label }, index) => ({
+  option_index: index, destination, reason: `Explore ${destination}.`, total_cents, difference_cents, status, label,
 }));
 const report = {
   version: "anywhere-v1", report_id: fixture.estimate_id, currency: "USD", budget_cents: 300_000,

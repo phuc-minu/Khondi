@@ -6,6 +6,13 @@ const fixture = async (name) => JSON.parse(await readFile(new URL(`./fixtures/${
 const estimate = await fixture("budget-estimate");
 const estimates = await fixture("budget-options");
 const errors = await fixture("budget-errors");
+const reasons = [
+  "Live music and historic architecture.",
+  "Explore Costa Rica's markets.",
+  "Walkable neighborhoods and live music.",
+  "Fits your budget",
+  "Historic trams and riverside walks.",
+];
 const calls = new Map();
 const cityLists = new Map([
   ["britain", ["London", "Liverpool", "Bristol", "Glasgow", "Cardiff"]],
@@ -19,7 +26,7 @@ const cityLists = new Map([
   ["republic of the congo", ["Brazzaville", "Pointe-Noire", "Dolisie", "Nkayi", "Ouesso"]],
 ]);
 const countryOptions = [...cityLists.values()].map((cities) =>
-  estimates.options.map((option, index) => ({ ...option, destination: cities[index], summary: `Explore ${cities[index]}.` })));
+  estimates.options.map((option, index) => ({ ...option, destination: cities[index] })));
 const cases = new Map([
   ["Fixture unauthenticated", "unauthenticated"],
   ["Fixture auth not configured", "auth_not_configured"],
@@ -86,8 +93,9 @@ createServer(async (request, response) => {
     }
     const report_id = randomUUID();
     const options = (countryOptions[countryIndex] ?? estimates.options).map((option, option_index) => {
-      const { destination, summary, total_cents, difference_cents, status, label } = compare(option, budget_cents);
-      return { option_index, destination, reason: summary, total_cents, difference_cents, status, label };
+      const { destination, total_cents, difference_cents, status, label } = compare(option, budget_cents);
+      const reason = countryIndex === -1 ? reasons[option_index] : `Explore ${destination}.`;
+      return { option_index, destination, reason, total_cents, difference_cents, status, label };
     }).sort(byBudget);
     if (origin === "Fixture short list") options.pop();
     if (origin === "Fixture duplicate cities") options[1].destination = options[0].destination;
@@ -104,10 +112,22 @@ createServer(async (request, response) => {
   send(200, { ...report, budget_cents, options });
 }).listen(4304, "::1");
 
+function usd(cents) {
+  return (cents / 100).toLocaleString("en-US", {
+    style: "currency", currency: "USD", minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
+  });
+}
+
 function compare(option, budget) {
   const difference_cents = budget - option.total_cents;
   const status = difference_cents > 0 ? "under" : difference_cents < 0 ? "over" : "on";
-  return { ...option, difference_cents, status };
+  const difference = Math.abs(difference_cents);
+  const summary = status === "on"
+    ? `The estimated total matches your ${usd(budget)} budget.`
+    : difference * 20 <= budget
+      ? `The estimated total is close to your ${usd(budget)} budget, at ${usd(difference)} ${status}.`
+      : `The estimated total is ${usd(difference)} ${status} your ${usd(budget)} budget.`;
+  return { ...option, difference_cents, status, summary };
 }
 
 function byBudget(a, b) {

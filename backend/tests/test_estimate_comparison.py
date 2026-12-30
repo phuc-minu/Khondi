@@ -188,13 +188,13 @@ def test_comparison_scores_named_options_against_the_existing_bands() -> None:
     asyncio.run(run.compare(replay))
     (candidate,) = run.candidates
     assert not run.stopped
-    assert candidate.valid == 18
-    assert candidate.failures == {"estimate_incomplete": 4}
-    assert candidate.lines == 108
+    assert candidate.valid == 20
+    assert not candidate.failures
+    assert candidate.lines == 120
     assert 0 < candidate.plausible < candidate.lines
 
 
-@pytest.mark.parametrize("issue", ["wrong destination", "option count", "amount", "breakdown"])
+@pytest.mark.parametrize("issue", ["wrong destination", "option count", "breakdown"])
 def test_comparison_retries_incomplete_results(issue: str) -> None:
     suite = load_suite()
     suite.cases = suite.cases[1:2]
@@ -209,12 +209,7 @@ def test_comparison_retries_incomplete_results(issue: str) -> None:
         result = await fixture.estimate(trip)
         assert isinstance(result, ProviderSuccess)
         line = result.estimate.options[0].lines[0]
-        line.amount_usd = Decimal(trip.budget_usd * 10 + 1)
-        if issue == "amount":
-            line.breakdown[0].amount_usd = line.amount_usd
-            line.breakdown = line.breakdown[:1]
-        else:
-            line.amount_usd = sum((item.amount_usd for item in line.breakdown), Decimal(1))
+        line.amount_usd = sum((item.amount_usd for item in line.breakdown), Decimal(1))
         return result
 
     asyncio.run(run.compare(replay))
@@ -354,14 +349,8 @@ def test_t0032_case_groups_and_report_metrics() -> None:
                 "EXTRA-10": Decimal("1.10"),
             }.get(case_id, Decimal("0.90"))
             option = result.estimate.options[0]
-            option.summary = "Synthetic summary says under | sample"
             for index, line in enumerate(option.lines):
                 set_amount(line, ratio * trip.budget_usd if index == 0 else Decimal(0))
-        else:
-            for option in result.estimate.options:
-                for line in option.lines:
-                    if line.amount_usd > trip.budget_usd * 10:
-                        set_amount(line, Decimal(trip.budget_usd * 10))
         return result
 
     asyncio.run(run.compare(replay))
@@ -370,13 +359,9 @@ def test_t0032_case_groups_and_report_metrics() -> None:
     assert "Named valid 10/10. Min / median / max ratio 0.7000 / 0.9000 / 1.1000." in report
     assert "Within 5% of 1.00: 3. Spread: 0.4000." in report
     assert "| EXTRA-01 | Paris | $2800.00 | 0.7000 |" in report
-    assert "| EXTRA-02 | Tokyo | near | Synthetic summary says under &#124; sample |" in report
-    assert "| EXTRA-03 | Lisbon | near | Synthetic summary says under &#124; sample |" in report
     assert "breakdow | $4400.00 | 1.1000 |" in report
-    assert "breakdow | over | Synthetic summary" in report
     assert "NOLA-20 total $" in report
     assert "Blank cases with five distinct valid options: 10/10." in report
-    assert "Summaries available for manual #127 review: 80." in report
     assert "Total accounted cost $0.024000." in report
     for index in range(1, 4):
         assert f"Criterion {index}: **PASS**." in report

@@ -59,6 +59,11 @@ class BudgetEstimate(BaseModel):
     options: list[BudgetOption]
 
 
+def _format_usd_cents(cents: int) -> str:
+    dollars, remainder = divmod(cents, 100)
+    return f"${dollars:,}.{remainder:02d}" if remainder else f"${dollars:,}"
+
+
 def budget_option(option: ProviderOption, budget: int, generated_at: datetime) -> BudgetOption:
     lines = [
         EstimateLine(
@@ -75,13 +80,27 @@ def budget_option(option: ProviderOption, budget: int, generated_at: datetime) -
     ]
     total = sum(line.amount_cents for line in lines)
     difference = budget - total
+    status: Literal["under", "on", "over"] = (
+        "under" if difference > 0 else "over" if difference < 0 else "on"
+    )
+    budget_text = _format_usd_cents(budget)
+    change = abs(difference)
+    change_text = _format_usd_cents(change)
+    if status == "on":
+        summary = f"The estimated total matches your {budget_text} budget."
+    elif change * 20 <= budget:
+        summary = (
+            f"The estimated total is close to your {budget_text} budget, at {change_text} {status}."
+        )
+    else:
+        summary = f"The estimated total is {change_text} {status} your {budget_text} budget."
     return BudgetOption(
         destination=option.destination,
-        summary=option.summary,
+        summary=summary,
         lines=lines,
         total_cents=total,
         difference_cents=difference,
-        status="under" if difference > 0 else "over" if difference < 0 else "on",
+        status=status,
         assumptions=option.assumptions,
         not_included=option.not_included,
         generated_at=generated_at,
@@ -109,8 +128,7 @@ def validated_options(
     generated_at = datetime.now(UTC)
     summaries = [budget_option(option, budget, generated_at) for option in options]
     if any(
-        line.amount_cents > 10 * budget
-        or sum(item.amount_cents for item in line.breakdown) != line.amount_cents
+        sum(item.amount_cents for item in line.breakdown) != line.amount_cents
         for option in summaries
         for line in option.lines
     ):
