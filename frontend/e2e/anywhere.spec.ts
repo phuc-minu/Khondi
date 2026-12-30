@@ -261,14 +261,25 @@ signedInTest("a named search continues to use the existing estimate endpoint and
 });
 
 async function countryLayout(page: Page, state?: string) {
-  await layout(page);
+  const checkLayout = async () => {
+    await layout(page);
+    if (state === "question" || state === "trinidad") {
+      const buttons = page.getByRole("region", { name: /^Which (Georgia|Trinidad)\?$/ }).getByRole("button");
+      const bottom = await buttons.last().evaluate((button) => button.getBoundingClientRect().bottom);
+      const origin = await page.locator('label[for="budget-origin"]').evaluate((label) => label.getBoundingClientRect().top);
+      const rowEnd = await page.getByLabel(originLabel).evaluate((field) => field.getBoundingClientRect().bottom);
+      const next = await page.locator('label[for="budget-destination"]').evaluate((label) => label.getBoundingClientRect().top);
+      expect(origin - bottom).toBe(next - rowEnd);
+    }
+  };
+  await checkLayout();
   if (state && process.env.KHONDI_SCREENSHOTS) {
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
     await capture(page, `country-${state}`);
   }
   if (page.viewportSize()?.width === 390) {
     await page.setViewportSize({ width: 320, height: 800 });
-    await layout(page);
+    await checkLayout();
     await page.setViewportSize({ width: 390, height: 800 });
   }
 }
@@ -316,7 +327,42 @@ signedInTest("shows five priced French cities and opens their matching breakdown
   }
 });
 
+signedInTest("uses full names for country aliases and failed lists @country", async ({ page }) => {
+  await page.goto("/budget");
+  for (const [alias, name] of [["Britain", "the United Kingdom"], ["Bosnia", "Bosnia and Herzegovina"]]) {
+    await search(page, "3000", alias);
+    await expect(heading(page, `City options in ${name}`)).toBeFocused();
+    await expect(page.getByRole("list", { name: "Destination estimates" }).getByRole("listitem")).toHaveCount(5);
+    await choice(page, "Change trip details").click();
+  }
+  await search(page, "3000", "Britain", "Fixture short list");
+  await expect(page.locator("form").getByRole("alert")).toHaveText("We couldn't get five city estimates for the United Kingdom.");
+});
+
+if (process.env.ESTIMATE_PROVIDER === "anthropic") {
+  signedInTest("uses one estimate without country questions @fallback", async ({ page }) => {
+    await page.goto("/budget");
+    const calls = apiCalls(page);
+    for (const name of ["Britain", "Trinidad", "Macedonia"]) {
+      await search(page, "3000", name);
+      await expect(heading(page, "Your estimate")).toBeFocused();
+      await choice(page, "Change trip details").click();
+    }
+    expect(calls).toEqual(["/api/budget", "/api/budget", "/api/budget"]);
+  });
+}
+
 for (const { input, title, choices } of [
+  { input: "Trinidad", title: "Which Trinidad?", choices: [
+    ["Trinidad and Tobago", "Trinidad and Tobago", "City options in Trinidad and Tobago"],
+    ["Trinidad (island)", "Trinidad (island)", "Your estimate"],
+    ["Trinidad, Cuba", "Trinidad, Cuba", "Your estimate"],
+    ["Trinidad, Colorado", "Trinidad, Colorado", "Your estimate"],
+  ] },
+  { input: "Macedonia", title: "Which Macedonia?", choices: [
+    ["North Macedonia", "North Macedonia", "City options in North Macedonia"],
+    ["Macedonia, Greece", "Macedonia, Greece", "Your estimate"],
+  ] },
   { input: "Georgia", title: "Which Georgia?", choices: [
     ["Georgia (country)", "Georgia (country)", "City options in Georgia"],
     ["Georgia (U.S. state)", "Georgia (U.S. state)", "Your estimate"],
@@ -334,7 +380,7 @@ for (const { input, title, choices } of [
     ['No, use "Frnace"', "Frnace", "Your estimate"],
   ] },
 ]) {
-  signedInTest(`asks before searching for ${input} and keeps the trip through either answer @country`, async ({ page }, info) => {
+  signedInTest(`asks before searching for ${input} and keeps the trip through each answer @country`, async ({ page }, info) => {
     await page.setViewportSize({ width: info.project.name === "mobile" ? 390 : 1280, height: 800 });
     await page.goto("/budget");
     const calls = apiCalls(page);
@@ -347,13 +393,13 @@ for (const { input, title, choices } of [
       await expect(heading(page, title)).toBeFocused();
       const savedDates = await Promise.all(dates.map((date) => date.inputValue()));
       expect(calls).toHaveLength(index);
-      if (index === 0) await countryLayout(page, input === "Georgia" ? "question" : undefined);
+      if (index === 0) await countryLayout(page, input === "Georgia" ? "question" : input === "Trinidad" ? "trinidad" : undefined);
       for (const [name] of choices.slice(0, index + 1)) {
         await page.keyboard.press("Tab");
         await expect(choice(page, name)).toBeFocused();
       }
       await expect(choice(page, answer)).toBeFocused();
-      await page.keyboard.press("Enter");
+      await page.keyboard.press(index % 2 === 0 ? "Enter" : "Space");
       await expect(destination).toBeFocused();
       await expect(destination).toHaveValue(filled);
       await expect(page.getByLabel(originLabel)).toHaveValue("Chicago");
