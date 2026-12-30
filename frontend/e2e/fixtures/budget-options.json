@@ -5,7 +5,7 @@
   "options": [
     {
       "destination": "New Orleans",
-      "summary": "Shared lodging and a mix of free time and paid activities help stretch the budget.",
+      "summary": "The estimated total matches your $3,000 budget.",
       "lines": [
         {
           "category": "Flights",
@@ -117,7 +117,7 @@
     },
     {
       "destination": "San Jos\u00e9, Costa Rica",
-      "summary": "The sample leaves room for a guided activity and admissions.",
+      "summary": "The estimated total is close to your $3,000 budget, at $50 over.",
       "lines": [
         {
           "category": "Flights",
@@ -225,7 +225,7 @@
     },
     {
       "destination": "Mexico City, Mexico",
-      "summary": "The sample sets aside a modest allowance for tours and admissions.",
+      "summary": "The estimated total is close to your $3,000 budget, at $100 under.",
       "lines": [
         {
           "category": "Flights",
@@ -333,7 +333,7 @@
     },
     {
       "destination": "Montr\u00e9al, Canada",
-      "summary": "A smaller allowance for paid activities keeps the sample cost down.",
+      "summary": "The estimated total is $200 under your $3,000 budget.",
       "lines": [
         {
           "category": "Flights",
@@ -441,7 +441,7 @@
     },
     {
       "destination": "Lisbon, Portugal",
-      "summary": "The sample pairs a larger activity allowance with shared lodging.",
+      "summary": "The estimated total is $200 over your $3,000 budget.",
       "lines": [
         {
           "category": "Flights",

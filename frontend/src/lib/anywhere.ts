@@ -38,6 +38,10 @@ export type AnywhereReport = z.infer<typeof anywhereReport>;
 export type AnywhereCard = z.infer<typeof card>;
 export type DetailError = z.infer<typeof detailErrors>;
 
+export function isMoneyReason(reason: string): boolean {
+  return /\$|\b(?:budget|prices?|priced|costs?|cheap|cheaper|cheapest|affordable|inexpensive|expensive|usd)\b/i.test(reason);
+}
+
 export function anywhereReportAnswer(status: number, payload: unknown) {
   if (status !== 200) return upstreamError(status, payload);
   const report = anywhereReport.safeParse(payload).data;

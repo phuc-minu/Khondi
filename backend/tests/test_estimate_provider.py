@@ -1,5 +1,6 @@
 import asyncio
 import json
+from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
@@ -14,8 +15,10 @@ from khondi_api.estimates.schemas import (
     EstimateInput,
     ProviderEstimate,
     ProviderFailure,
+    ProviderOption,
     ProviderSuccess,
 )
+from khondi_api.estimates.service import budget_option
 
 
 def trip() -> dict[str, object]:
@@ -120,6 +123,32 @@ def option(destination: str, **changes: object) -> dict[str, object]:
         "not_included": [],
         **changes,
     }
+
+
+@pytest.mark.parametrize(
+    ("total", "status", "summary"),
+    [
+        ("4300", "under", "The estimated total is $700 under your $5,000 budget."),
+        ("4750", "under", "The estimated total is close to your $5,000 budget, at $250 under."),
+        ("4749.99", "under", "The estimated total is $250.01 under your $5,000 budget."),
+        ("4999.99", "under", "The estimated total is close to your $5,000 budget, at $0.01 under."),
+        ("5000", "on", "The estimated total matches your $5,000 budget."),
+        ("5000.01", "over", "The estimated total is close to your $5,000 budget, at $0.01 over."),
+        ("5250", "over", "The estimated total is close to your $5,000 budget, at $250 over."),
+        ("5250.01", "over", "The estimated total is $250.01 over your $5,000 budget."),
+        ("6400.50", "over", "The estimated total is $1,400.50 over your $5,000 budget."),
+    ],
+)
+def test_budget_summary_uses_exact_cents(total: str, status: str, summary: str) -> None:
+    sample_lines = [
+        {**line, "amount_usd": amount, "breakdown": [{"label": "Base cost", "amount_usd": amount}]}
+        for line, amount in zip(lines(), (total, "0", "0", "0", "0", "0"), strict=True)
+    ]
+    provider_option = ProviderOption.model_validate(option("New Orleans", lines=sample_lines))
+    result = budget_option(provider_option, 500_000, datetime.now(UTC))
+    assert result.total_cents == Decimal(total) * 100
+    assert result.difference_cents == 500_000 - result.total_cents
+    assert (result.status, result.summary) == (status, summary)
 
 
 def test_parse_valid_output() -> None:

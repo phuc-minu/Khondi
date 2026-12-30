@@ -30,14 +30,18 @@ from openai import AsyncOpenAI
 from sqlalchemy.ext.asyncio import AsyncEngine
 from test_anthropic_estimates import MODEL, synthetic_message
 from test_budget_contract import assert_budget_error_contract
+from test_estimate_provider import lines as sample_lines
+from test_estimate_provider import option as sample_option
 from test_openai_estimates import MODEL as OPENAI_MODEL
 from test_openai_estimates import synthetic_response
 
 from khondi_api.estimates.fixture import FixtureEstimateProvider
 from khondi_api.estimates.limits import settle
+from khondi_api.estimates.provider import parse_provider_output
 from khondi_api.estimates.routes import get_provider
 from khondi_api.estimates.schemas import (
     EstimateInput,
+    ProviderEstimate,
     ProviderFailure,
     ProviderResult,
     ProviderSuccess,
@@ -307,6 +311,49 @@ class GatedProvider(CountingProvider):
             self.started.set()
         await self.release.wait()
         return result
+
+
+@pytest.mark.integration
+def test_small_budget_estimate_succeeds_on_first_attempt(
+    database: str, private_key: rsa.RSAPrivateKey
+) -> None:
+    payload = trip(
+        nights=1, origin="Detroit", destination="New Orleans", adults=4, children=4, budget_usd=100
+    )
+    original = asyncio.run(
+        FixtureEstimateProvider().estimate(EstimateInput.model_validate(payload))
+    )
+    assert isinstance(original, ProviderSuccess)
+    lines = [
+        {
+            **line,
+            "amount_usd": amount,
+            "breakdown": [{"label": line["category"], "amount_usd": amount}],
+        }
+        for line, amount in zip(sample_lines(), (1200, 300, 0, 0, 0, 0), strict=True)
+    ]
+    estimate = ProviderEstimate.model_validate(
+        {
+            "options": [
+                sample_option("New Orleans", lines=lines, summary="The trip is under budget.")
+            ]
+        }
+    )
+    result = ProviderSuccess(estimate=estimate, usage=original.usage)
+    fake = CountingProvider(result, result)
+    app.dependency_overrides[get_provider] = lambda: fake
+    with TestClient(app) as client:
+        response = client.post(PATH, json=payload, headers=bearer(private_key))
+
+    assert response.status_code == 200, response.text
+    assert fake.calls == 1
+    (option,) = response.json()["options"]
+    assert (option["total_cents"], option["difference_cents"], option["status"]) == (
+        150_000,
+        -140_000,
+        "over",
+    )
+    assert option["summary"] == "The estimated total is $1,400 over your $100 budget."
 
 
 @pytest.mark.parametrize(
@@ -700,7 +747,8 @@ def test_fixture_respects_configured_token_ceiling(
     [
         ("retry", 200, None, 2),
         ("invalid_output", 502, "estimate_incomplete", 2),
-        ("large_line", 502, "estimate_incomplete", 2),
+        ("negative_line", 502, "estimate_incomplete", 2),
+        ("above_ceiling", 502, "estimate_incomplete", 2),
         ("breakdown_mismatch", 502, "estimate_incomplete", 2),
         ("wrong_count", 502, "estimate_incomplete", 2),
         ("wrong_destination", 502, "estimate_incomplete", 2),
@@ -729,10 +777,13 @@ def test_provider_result_and_settlement(
             results: tuple[ProviderResult, ...] = (failure, actual)
         case "invalid_output":
             results = (failure, failure)
-        case "large_line":
-            option.lines[0].amount_usd = Decimal("30000.01")
-            option.lines[0].breakdown[0].amount_usd = Decimal("30000.01")
-            results = (actual, actual)
+        case "negative_line" | "above_ceiling":
+            amount = Decimal("-0.01" if scenario == "negative_line" else "1000000.01")
+            option.lines[0].amount_usd = amount
+            option.lines[0].breakdown[0].amount_usd = amount
+            option.lines[0].breakdown = option.lines[0].breakdown[:1]
+            assert parse_provider_output(actual.estimate.model_dump_json()) is None
+            results = (failure, failure)
         case "breakdown_mismatch":
             option.lines[0].breakdown[0].amount_usd -= Decimal("0.01")
             results = (actual, actual)
@@ -757,6 +808,8 @@ def test_provider_result_and_settlement(
     assert response.json().get("code") == code
     if code:
         assert_budget_error_contract(response)
+    if status == 502:
+        assert response.json()["message"] == "An estimate could not be completed."
     if status == 503:
         assert response.json()["reason"] == scenario
     assert fake.calls == calls

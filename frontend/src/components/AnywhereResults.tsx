@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useReducer, useRef } from "react";
-import { anywhereDetailAnswer, type AnywhereCard, type AnywhereReport } from "../lib/anywhere";
+import { anywhereDetailAnswer, isMoneyReason, type AnywhereCard, type AnywhereReport } from "../lib/anywhere";
 import { updateDetails, type DetailResult } from "../lib/anywhere-details";
 import { destinationKey, failureMessage, incomplete, unavailable, type BudgetError } from "../lib/budget-estimate";
 import { formatUsdCents } from "../lib/money";
@@ -106,17 +106,18 @@ export function AnywhereResults({ report, country, onChangeTrip, onSessionExpire
       <ul className={styles.options} role="list" aria-label="Destination estimates">
         {report.options.map((entry) => {
           const index = entry.option_index;
+          const showReason = !isMoneyReason(entry.reason);
           const active = selected === index ? current : undefined;
           const error = active?.kind === "failed" ? active.error : undefined;
           const newSearch = error?.code === "report_invalid" || error?.code === "detail_exhausted";
           const canRetry = error && !newSearch && !(error.code === "provider_unavailable" && error.reason === "paused");
           return <li key={index} className={styles.anywhereCard}>
             <button type="button" className={styles.place} aria-labelledby={`place-${index}`}
-              aria-describedby={`price-${index} reason-${index}`}
+              aria-describedby={showReason ? `price-${index} reason-${index}` : `price-${index}`}
               ref={(element) => { cardButtons.current[index] = element; }} onClick={() => void open(entry)}>
               <strong id={`place-${index}`}>{entry.destination}</strong>
               <span id={`price-${index}`}><b>{formatUsdCents(entry.total_cents)}</b> · {budgetDifference(entry)}</span>
-              <span id={`reason-${index}`}>{entry.reason}</span>
+              {showReason && <span id={`reason-${index}`}>{entry.reason}</span>}
             </button>
             <div role="status">{active?.kind === "pending" && <p>Loading breakdown for {entry.destination}…</p>}</div>
             {error && <p role="alert" className={shared.error}>{detailMessage(error)}</p>}

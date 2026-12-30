@@ -140,8 +140,10 @@ signedInTest("estimates below, at and above budget and retains the trip when edi
   await page.getByRole("link", { name: estimateTitle }).click();
   await expect(page).toHaveURL("/budget");
   await checkLayout(page);
-  for (const [budget, comparison] of [
-    ["2900", "Over budget by $100"], ["3000", "On budget"], ["3375", "Under budget by $375"],
+  for (const [budget, comparison, summary] of [
+    ["2900", "Over budget by $100", "The estimated total is close to your $2,900 budget, at $100 over."],
+    ["3000", "On budget", "The estimated total matches your $3,000 budget."],
+    ["3375", "Under budget by $375", "The estimated total is $375 under your $3,375 budget."],
   ] as const) {
     const origin = budget === "3375" ? `Chicago ${randomUUID()}` : "SFO";
     await fillTrip(page, origin, budget);
@@ -156,6 +158,7 @@ signedInTest("estimates below, at and above budget and retains the trip when edi
     await expect(table.getByRole("row", { name: /Estimated trip total/ })).toContainText("$3,000");
     await expect(table.getByText(estimate.label)).toBeVisible();
     await expect(page.getByText(comparison, { exact: true })).toBeVisible();
+    await expect(page.getByText(summary, { exact: true })).toBeVisible();
     if (budget === "3375") {
       await expectStubCalls(origin, 1);
       await table.getByRole("button", { name: "Breakdown for Lodging" }).click();
@@ -188,7 +191,6 @@ signedInTest("opens five destination ideas and returns to the same trip without 
       const card = cards.nth(index);
       const button = card.getByRole("button", { name: option.destination });
       await expect(button).toBeVisible();
-      await expect(card).toContainText(option.summary);
       await expect(card).toContainText(formatUsdCents(option.total_cents));
       await page.keyboard.press("Tab");
       await expect(button).toBeFocused();
@@ -228,16 +230,40 @@ signedInTest("opens five destination ideas and returns to the same trip without 
   }
 });
 
-signedInTest("shows the cheapest destination first and the overage on every card when all five exceed budget", async ({ page }) => {
+signedInTest("shows large overages and opens a card whose money reason is hidden", async ({ page }, info) => {
+  const widths = info.project.name === "mobile" ? [320, 390] : [1280];
+  await page.setViewportSize({ width: widths[0], height: 800 });
   await page.goto("/budget");
-  await fillTrip(page, "SFO", "2700", "Anywhere");
+  await fillTrip(page, "SFO", "100", "Anywhere");
   await submit(page);
+  await expect(page.getByRole("heading", { name: "Your destination options" })).toBeFocused();
   const cards = page.getByRole("list", { name: "Destination estimates" }).getByRole("listitem");
   await expect(cards).toHaveCount(5);
   for (const [index, option] of affordableOrder.entries()) {
     const card = cards.nth(index);
     await expect(card.getByRole("button", { name: option.destination })).toBeVisible();
-    await expect(card).toContainText(`Over budget by ${formatUsdCents(option.total_cents - 270_000)}`);
+    await expect(card).toContainText(`Over budget by ${formatUsdCents(option.total_cents - 10_000)}`);
+  }
+  const selected = affordableOrder[0];
+  const card = cards.first().getByRole("button", { name: selected.destination });
+  await expect(card).toHaveAccessibleDescription("$2,800 · Over budget by $2,700");
+  await expect(card).toHaveAttribute("aria-describedby", "price-3");
+  await expect(page.getByText("Fits your budget", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Walkable neighborhoods and live music.")).toBeVisible();
+  await expect(page.getByText("Explore Costa Rica's markets.")).toBeVisible();
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 800 });
+    await checkLayout(page);
+    await tabTo(page, card);
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { name: selected.destination })).toBeFocused();
+    await expect(page.getByText("The estimated total is $2,700 over your $100 budget.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("row", { name: /Estimated trip total/ })).toContainText("$2,800");
+    await checkLayout(page);
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Back to destination options" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(card).toBeFocused();
   }
 });
 
