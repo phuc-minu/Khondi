@@ -17,6 +17,11 @@ const destination = "Tokyo, Japan";
 const budgetLabel = "Your total budget (USD)";
 const destinationHint = "Enter a city for one estimate or a country for five city ideas. Leave blank for five ideas anywhere.";
 
+// The API category stays "Local transport"; the page must show "Ground transport".
+function displayedCategory(category: string): string {
+  return category === "Local transport" ? "Ground transport" : category;
+}
+
 function dateIn(days: number): string {
   const date = new Date();
   date.setUTCDate(date.getUTCDate() + days);
@@ -153,7 +158,8 @@ signedInTest("estimates below, at and above budget and retains the trip when edi
     const table = page.getByRole("table", { name: "Estimated trip costs" });
     await expect(table.locator("tbody tr:visible")).toHaveCount(6);
     for (const line of estimate.lines) {
-      await expect(table.getByRole("row", { name: new RegExp(line.category) })).toContainText(line.basis);
+      const row = table.getByRole("row", { name: new RegExp(`^${displayedCategory(line.category)}`) });
+      await expect(row).toContainText(line.basis);
     }
     await expect(table.getByRole("row", { name: /Estimated trip total/ })).toContainText("$3,000");
     await expect(table.getByText(estimate.label)).toBeVisible();
@@ -326,7 +332,7 @@ signedInTest("keeps keyboard, focus and axe behavior usable through validation, 
   await expect(page.getByRole("heading", { name: "Your estimate" })).toBeFocused();
   await checkLayout(page);
   for (const line of estimate.lines) {
-    const category = line.category === "Local transport" ? "Ground transport" : line.category;
+    const category = displayedCategory(line.category);
     const disclosure = page.getByRole("button", { name: `Breakdown for ${category}` });
     await tabTo(page, disclosure);
     await expect(disclosure).toHaveAttribute("aria-expanded", "false");
