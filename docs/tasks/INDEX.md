@@ -42,5 +42,6 @@ One line per task. Updated in the same commit as each handoff file. The PR label
 | [T0035](T0035-affordable-first/) | Show affordable places first (epic #94) | merged | #143 (spec v1) | [#148](https://github.com/phuc-minu/Khondi/pull/148) | `08-merge-record.md` |
 | [T0038](T0038-country-polish/) | Country search polish (#153, epic #94) | merged | #156 (spec v1) | #160 | `05-merge-record.md` |
 | [T0036](T0036-private-database/) | Private database network | merged | #146 (spec v1) | #151 | `12-merge-record.md` |
+| [T0039](T0039-honest-budget/) | Honest budget answers (#158, #127, epic #94) | awaiting-plan-approval | spec v1 PR open | – | `01-spec.md` |
 
 States: `awaiting-plan-approval`, `in-progress`, `needs-claude-review`, `needs-rework`, `ready-to-merge`, `needs-owner-approval`, `blocked`, `merged`, `cancelled`. An issue is closed only after its PR merged and the post-merge `e2e` job on `main` passed. Older task folders may say `ready-for-phil`; that state was retired on 2026-11-23 ([D0001](../decisions/D0001-claude-merges-code.md)).
