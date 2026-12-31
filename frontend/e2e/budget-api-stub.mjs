@@ -140,6 +140,10 @@ function anywhereOption(option, people, nights, roadTrip) {
       Activities: amount_cents ? "Estimated activities for the group." : "No paid activities assumed.",
       Other: amount_cents ? "Estimated additional trip expenses." : "No other expenses assumed.",
     }[category];
+    if (roadTrip && category === "Local transport") {
+      return { category, amount_cents, basis, explanation: "This is one estimate for both parts of the trip.",
+        breakdown: [{ label: "Round trip and local travel", amount_cents }] };
+    }
     return { category, amount_cents, basis, explanation: "The fixture uses an illustrative allowance for this category.",
       breakdown: [{ label: category, amount_cents }] };
   });

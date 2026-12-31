@@ -1,0 +1,366 @@
+{
+  "Milan": {
+    "total_cents": 407000,
+    "difference_cents": -7000,
+    "status": "over",
+    "destination": "Milan",
+    "summary": "The estimated total is close to your $4,000 budget, at $70 over.",
+    "lines": [
+      {
+        "category": "Flights",
+        "amount_cents": 170000,
+        "basis": "Estimated round-trip airfare for 2 travellers.",
+        "explanation": "Covers round-trip airfare for both travelers.",
+        "breakdown": [
+          {
+            "label": "Round-trip airfare",
+            "amount_cents": 170000
+          }
+        ]
+      },
+      {
+        "category": "Lodging",
+        "amount_cents": 110000,
+        "basis": "Estimated lodging for 2 travellers for 5 nights.",
+        "explanation": "Covers lodging for the trip.",
+        "breakdown": [
+          {
+            "label": "Five-night stay",
+            "amount_cents": 110000
+          }
+        ]
+      },
+      {
+        "category": "Food",
+        "amount_cents": 65000,
+        "basis": "Estimated meals for 2 travellers across the trip.",
+        "explanation": "Covers meals and refreshments.",
+        "breakdown": [
+          {
+            "label": "Meals and refreshments",
+            "amount_cents": 65000
+          }
+        ]
+      },
+      {
+        "category": "Local transport",
+        "amount_cents": 17000,
+        "basis": "Estimated ground transport for the trip, such as transfers and local travel.",
+        "explanation": "Combined costs cover round trip and local travel.",
+        "breakdown": [
+          {
+            "label": "Local transit and ground travel",
+            "amount_cents": 17000
+          }
+        ]
+      },
+      {
+        "category": "Activities",
+        "amount_cents": 25000,
+        "basis": "Estimated activities for the group.",
+        "explanation": "Covers sightseeing and other activities.",
+        "breakdown": [
+          {
+            "label": "Sightseeing and activities",
+            "amount_cents": 25000
+          }
+        ]
+      },
+      {
+        "category": "Other",
+        "amount_cents": 20000,
+        "basis": "Estimated additional trip expenses.",
+        "explanation": "Covers incidental expenses.",
+        "breakdown": [
+          {
+            "label": "Miscellaneous expenses",
+            "amount_cents": 20000
+          }
+        ]
+      }
+    ],
+    "assumptions": [
+      "Costs are estimated for two adults.",
+      "The trip is five nights."
+    ],
+    "not_included": [
+      "Expenses beyond the categories listed."
+    ],
+    "generated_at": "2026-12-31T16:32:32.837526Z",
+    "label": "AI estimate. Not a quote, a booking or a live price."
+  },
+  "Rome": {
+    "total_cents": 428000,
+    "difference_cents": -28000,
+    "status": "over",
+    "destination": "Rome",
+    "summary": "The estimated total is $280 over your $4,000 budget.",
+    "lines": [
+      {
+        "category": "Flights",
+        "amount_cents": 180000,
+        "basis": "Estimated round-trip airfare for 2 travellers.",
+        "explanation": "Covers round-trip air travel between New York and Rome.",
+        "breakdown": [
+          {
+            "label": "Round-trip flights for two adults",
+            "amount_cents": 180000
+          }
+        ]
+      },
+      {
+        "category": "Lodging",
+        "amount_cents": 120000,
+        "basis": "Estimated lodging for 2 travellers for 5 nights.",
+        "explanation": "Estimated accommodation for the trip.",
+        "breakdown": [
+          {
+            "label": "Five nights of lodging",
+            "amount_cents": 120000
+          }
+        ]
+      },
+      {
+        "category": "Food",
+        "amount_cents": 65000,
+        "basis": "Estimated meals for 2 travellers across the trip.",
+        "explanation": "Estimated food costs during the trip.",
+        "breakdown": [
+          {
+            "label": "Meals and refreshments",
+            "amount_cents": 65000
+          }
+        ]
+      },
+      {
+        "category": "Local transport",
+        "amount_cents": 18000,
+        "basis": "Estimated ground transport for the trip, such as transfers and local travel.",
+        "explanation": "Combined costs cover round trip and local travel.",
+        "breakdown": [
+          {
+            "label": "Local transit and transfers",
+            "amount_cents": 18000
+          }
+        ]
+      },
+      {
+        "category": "Activities",
+        "amount_cents": 25000,
+        "basis": "Estimated activities for the group.",
+        "explanation": "Estimated admission and activity costs.",
+        "breakdown": [
+          {
+            "label": "Sightseeing and attractions",
+            "amount_cents": 25000
+          }
+        ]
+      },
+      {
+        "category": "Other",
+        "amount_cents": 20000,
+        "basis": "Estimated additional trip expenses.",
+        "explanation": "Estimated incidental expenses.",
+        "breakdown": [
+          {
+            "label": "Miscellaneous expenses",
+            "amount_cents": 20000
+          }
+        ]
+      }
+    ],
+    "assumptions": [
+      "Estimates cover two adults for the stated travel dates.",
+      "Amounts are budget estimates in USD."
+    ],
+    "not_included": [
+      "Travel insurance",
+      "Personal shopping",
+      "Costs not represented in the listed categories"
+    ],
+    "generated_at": "2026-12-31T16:32:35.856119Z",
+    "label": "AI estimate. Not a quote, a booking or a live price."
+  },
+  "Windsor": {
+    "total_cents": 70000,
+    "difference_cents": 10000,
+    "status": "under",
+    "destination": "Windsor",
+    "summary": "The estimated total is $100 under your $800 budget.",
+    "lines": [
+      {
+        "category": "Flights",
+        "amount_cents": 0,
+        "basis": "No airfare assumed.",
+        "explanation": "No separate flight expense is included.",
+        "breakdown": [
+          {
+            "label": "Flights",
+            "amount_cents": 0
+          }
+        ]
+      },
+      {
+        "category": "Lodging",
+        "amount_cents": 30000,
+        "basis": "Estimated lodging for 2 travellers for 2 nights.",
+        "explanation": "Covers accommodations for the trip.",
+        "breakdown": [
+          {
+            "label": "Lodging",
+            "amount_cents": 30000
+          }
+        ]
+      },
+      {
+        "category": "Food",
+        "amount_cents": 18000,
+        "basis": "Estimated meals for 2 travellers across the trip.",
+        "explanation": "Covers meals and snacks.",
+        "breakdown": [
+          {
+            "label": "Meals",
+            "amount_cents": 18000
+          }
+        ]
+      },
+      {
+        "category": "Local transport",
+        "amount_cents": 8000,
+        "basis": "Estimated ground transport for getting there and back by road or rail, and getting around during the trip.",
+        "explanation": "Combined costs cover round trip and local travel.",
+        "breakdown": [
+          {
+            "label": "Round-trip ground travel and local transport",
+            "amount_cents": 8000
+          }
+        ]
+      },
+      {
+        "category": "Activities",
+        "amount_cents": 10000,
+        "basis": "Estimated activities for the group.",
+        "explanation": "Covers admission and recreation.",
+        "breakdown": [
+          {
+            "label": "Activities",
+            "amount_cents": 10000
+          }
+        ]
+      },
+      {
+        "category": "Other",
+        "amount_cents": 4000,
+        "basis": "Estimated additional trip expenses.",
+        "explanation": "Covers incidental expenses.",
+        "breakdown": [
+          {
+            "label": "Incidentals",
+            "amount_cents": 4000
+          }
+        ]
+      }
+    ],
+    "assumptions": [
+      "Estimate is for two adults.",
+      "Costs are grouped by category for the trip."
+    ],
+    "not_included": [
+      "Expenses not represented in the listed categories."
+    ],
+    "generated_at": "2026-12-31T16:32:41.105182Z",
+    "label": "AI estimate. Not a quote, a booking or a live price."
+  },
+  "Toledo, Ohio": {
+    "total_cents": 64000,
+    "difference_cents": -54000,
+    "status": "over",
+    "destination": "Toledo, Ohio",
+    "summary": "The estimated total is $540 over your $100 budget.",
+    "lines": [
+      {
+        "category": "Flights",
+        "amount_cents": 0,
+        "basis": "No airfare assumed.",
+        "explanation": "Flights are not included in this estimate.",
+        "breakdown": [
+          {
+            "label": "Flights",
+            "amount_cents": 0
+          }
+        ]
+      },
+      {
+        "category": "Lodging",
+        "amount_cents": 22000,
+        "basis": "Estimated lodging for 8 travellers for 1 night.",
+        "explanation": "Estimated lodging for eight travelers.",
+        "breakdown": [
+          {
+            "label": "Group lodging, one night",
+            "amount_cents": 22000
+          }
+        ]
+      },
+      {
+        "category": "Food",
+        "amount_cents": 19000,
+        "basis": "Estimated meals for 8 travellers across the trip.",
+        "explanation": "Estimated food costs for the group.",
+        "breakdown": [
+          {
+            "label": "Group meals and snacks",
+            "amount_cents": 19000
+          }
+        ]
+      },
+      {
+        "category": "Local transport",
+        "amount_cents": 7000,
+        "basis": "Estimated ground transport for getting there and back by road or rail, and getting around during the trip.",
+        "explanation": "Estimated local transportation for the group.",
+        "breakdown": [
+          {
+            "label": "Local transportation",
+            "amount_cents": 7000
+          }
+        ]
+      },
+      {
+        "category": "Activities",
+        "amount_cents": 10000,
+        "basis": "Estimated activities for the group.",
+        "explanation": "Estimated activity costs for the visit.",
+        "breakdown": [
+          {
+            "label": "Group activities",
+            "amount_cents": 10000
+          }
+        ]
+      },
+      {
+        "category": "Other",
+        "amount_cents": 6000,
+        "basis": "Estimated additional trip expenses.",
+        "explanation": "Estimated incidental expenses for the group.",
+        "breakdown": [
+          {
+            "label": "Miscellaneous expenses",
+            "amount_cents": 6000
+          }
+        ]
+      }
+    ],
+    "assumptions": [
+      "Estimates are for four adults and four children.",
+      "The trip spans one night.",
+      "Combined costs cover round-trip and local travel."
+    ],
+    "not_included": [
+      "Flights",
+      "Costs not represented in the listed categories"
+    ],
+    "generated_at": "2026-12-31T16:32:51.988943Z",
+    "label": "AI estimate. Not a quote, a booking or a live price."
+  }
+}

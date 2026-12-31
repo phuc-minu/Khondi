@@ -51,7 +51,7 @@ from khondi_api.estimates.schemas import (
     ProviderOption,
     destination_key,
 )
-from khondi_api.estimates.service import BudgetOption, budget_option
+from khondi_api.estimates.service import BreakdownItem, BudgetOption, budget_option
 from khondi_api.settings import Settings, get_settings
 
 router = APIRouter()
@@ -147,6 +147,17 @@ def write_detail_basis(detail: BudgetOption, trip: EstimateInput) -> None:
     for line in detail.lines:
         text = basis[line.category]
         line.basis = zero_basis.get(line.category, text) if line.amount_cents == 0 else text
+        if line.category == "Local transport":
+            if not line.amount_cents:
+                line.explanation = "Budget separately for any ground travel you may need."
+                label = "Ground transport"
+            elif has_airfare:
+                line.explanation = "Round-trip airfare is listed separately under Flights."
+                label = "Transfers and local travel"
+            else:
+                line.explanation = "This is one estimate for both parts of the trip."
+                label = "Round trip and local travel"
+            line.breakdown = [BreakdownItem(label=label, amount_cents=line.amount_cents)]
 
 
 async def track_anywhere(
