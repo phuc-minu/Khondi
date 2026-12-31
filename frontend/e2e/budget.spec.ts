@@ -280,6 +280,8 @@ signedInTest("shows large overages and opens a card whose money reason is hidden
     await tabTo(page, groundBreakdown);
     await page.keyboard.press("Space");
     await expect(groundBreakdown).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByText("This is one estimate for both parts of the trip.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("listitem").filter({ hasText: /^Round trip and local travel \$/ })).toBeVisible();
     await checkLayout(page);
     await page.keyboard.press("Enter");
     await expect(groundBreakdown).toHaveAttribute("aria-expanded", "false");

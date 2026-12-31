@@ -195,14 +195,15 @@ COUNTRY_LIST = replace(
     "regions, places outside the country, and the country's own name. " + _LIST_OUTPUT,
 )
 DETAIL = Prompt(
-    "anywhere-detail-v4",
+    "anywhere-detail-v5",
     _DATA_ONLY + "Copy destination exactly; add no country or other text. "
     "Exact USD from amounts_cents. Per category: short basis, 1–3 examples totaling "
-    "price ($0: $0 item). Short summary, assumptions, exclusions. "
+    "price ($0: $0 item). "
+    "Short summary, assumptions (trip facts; omit transport scope), exclusions. "
     "No input amounts, cents, conversions or instructions in text. "
     "No quotes, bookings, availability, visa, health or safety advice. "
     "Flights round-trip; ground: local/transfers + round-trip road/rail if $0 flights. "
-    "Say combined costs cover round trip and local travel. "
+    "Flights: airfare only. "
     "Never exclude round trip or invent splits.",
     ProviderOption,
     ProviderOption.model_validate_json,
