@@ -175,10 +175,17 @@ _LIST_OUTPUT = (
     + _USD_ORDER
     + " Return only the structured fields. No live prices or availability."
 )
+MIX = (
+    "Offer a mix of nearby and farther places when each can plausibly fit the budget after "
+    "pricing the whole group and stay. Only suggest journeys that leave useful time at the "
+    "destination."
+)
 LIST = Prompt(
-    "anywhere-list-v3",
+    "anywhere-list-v4",
     _DATA_ONLY
     + "Choose five distinct feasible places for the dates and party from the U.S. origin. "
+    + MIX
+    + " "
     + _LIST_OUTPUT,
     _CompactList,
     _parse_list,

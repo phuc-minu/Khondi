@@ -139,7 +139,11 @@ def test_minimums_accept_exact_amount_and_reject_a_dollar_less(
         option["place"] = city
         option["usd"] = [0, lodging, food, 45, 0, 0]
 
+    calls = 0
+
     def handle(_: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
         return httpx.Response(200, json=synthetic_response(json.dumps({"options": options})))
 
     use_openai(monkeypatch, handle)
@@ -150,6 +154,7 @@ def test_minimums_accept_exact_amount_and_reject_a_dollar_less(
     with TestClient(app) as client:
         accepted = client.post(REPORT, json=payload, headers=headers)
         assert accepted.status_code == 200, accepted.text
+        assert calls == 1
         cards = accepted.json()["options"]
         assert len(cards) == 5
         assert {card["total_cents"] for card in cards} == {(lodging + food + 45) * 100}
@@ -463,7 +468,7 @@ def test_fixture_routes_reject_untrusted_state_and_replay(
         assert value(database, "SELECT spent_microdollars FROM estimate_spend") == 0
         assert [
             line["prompt_version"] for line in log_lines() if line["message"] == "anywhere.provider"
-        ] == ["anywhere-list-v3"]
+        ] == ["anywhere-list-v4"]
         summaries = request_summaries(log_lines)
         assert [row["outcome"] for row in summaries] == [
             "unauthenticated",
@@ -640,7 +645,7 @@ def test_luna_reserves_each_of_twelve_attempts(
     reservation_amount = "SELECT amount_microdollars FROM estimate_reservation"
     first = compact[0]
     refused = [{**first, "usd": [first["usd"][0], 1, *first["usd"][2:]]}, *compact[1:]]
-    list_version = "country-list-v2" if destination else "anywhere-list-v3"
+    list_version = "country-list-v2" if destination else "anywhere-list-v4"
 
     async def handle(req: httpx.Request) -> httpx.Response:
         assert connection is not None
