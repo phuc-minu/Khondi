@@ -31,7 +31,7 @@ configuredTest("redirects signed-out visitors and shows Clerk sign-in", async ({
   for (const provider of ["Google", "Microsoft", "GitHub"]) {
     await expect(page.getByRole("button", { name: new RegExp(provider, "i") })).toBeVisible();
   }
-  await expect(page.getByRole("contentinfo")).toContainText("Khondi uses cookies only to keep you signed in. No analytics.");
+  await expect(page.getByRole("contentinfo")).toContainText("Phrundi uses cookies only to keep you signed in. No analytics.");
 });
 
 configuredTest("email-code sign-in lands on Home", async ({ page }) => {
@@ -75,3 +75,23 @@ for (const width of [320, 375, 768, 1280]) {
     expect((await new AxeBuilder({ page }).withTags(tags).analyze()).violations).toEqual([]);
   });
 }
+
+configuredTest("Clerk sign-in and sign-up display the local logo and green primary action", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/login");
+  await expect(page).toHaveTitle("Sign in — Phrundi");
+  const main = page.getByRole("main");
+  for (const screen of ["Sign in", "Sign up"]) {
+    await expect(main.getByLabel("Email address")).toBeVisible();
+    const logo = main.locator('img[src="/phrundi.svg"]');
+    await expect(logo).toHaveCount(1);
+    await expect(logo).toBeVisible();
+    await expect.poll(() => logo.evaluate((image) => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0)).toBe(true);
+    await expect(logo).toHaveAttribute("alt", /.*/);
+    const button = main.getByRole("button", { name: "Continue", exact: true });
+    await expect(button).toHaveCSS("background-color", "rgb(15, 95, 92)");
+    await expect(button).toHaveCSS("color", "rgb(255, 255, 255)");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    if (screen === "Sign in") await main.getByRole("link", { name: "Sign up", exact: true }).click();
+  }
+});

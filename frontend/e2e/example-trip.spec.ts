@@ -7,7 +7,7 @@ test.describe("example trip page", () => {
   test("has the title, one h1 and the note above the first h2", async ({ page }) => {
     const response = await page.goto(path);
     expect(response?.status()).toBe(200);
-    await expect(page).toHaveTitle("Sample trip: New Orleans for $3,000 — Khondi");
+    await expect(page).toHaveTitle("Sample trip: New Orleans for $3,000 — Phrundi");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("New Orleans for $3,000");
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
     const noteAboveFirstH2 = await page.evaluate(() => {
@@ -205,9 +205,9 @@ test.describe("example trip page", () => {
     });
   }
 
-  test("About Khondi button leads to the about page", async ({ page }) => {
+  test("About Phrundi button leads to the about page", async ({ page }) => {
     await page.goto(path);
-    await page.getByRole("main").getByRole("link", { name: "About Khondi" }).click();
+    await page.getByRole("main").getByRole("link", { name: "About Phrundi" }).click();
     await expect(page).toHaveURL(/\/about$/);
   });
 });

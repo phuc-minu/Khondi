@@ -5,7 +5,7 @@ import { StepList } from "../../components/StepList";
 
 export const metadata: Metadata = {
   title: "About",
-  description: "Why Khondi plans around your budget, who it's for, and what's real today.",
+  description: "Why Phrundi plans around your budget, who it's for, and what's real today.",
 };
 
 export default function AboutPage(): React.ReactElement {
@@ -13,9 +13,9 @@ export default function AboutPage(): React.ReactElement {
     <article className={styles.page}>
       <section className={styles.hero} aria-labelledby="about-title">
         <div>
-          <h1 id="about-title">About Khondi</h1>
+          <h1 id="about-title">About Phrundi</h1>
           <p className={styles.lead}>
-            Khondi helps people plan trips that fit a real budget. We focus on practical day-by-day plans and clear cost
+            Phrundi helps people plan trips that fit a real budget. We focus on practical day-by-day plans and clear cost
             estimates, and we&apos;re upfront about what we don&apos;t know.
           </p>
         </div>
@@ -57,10 +57,10 @@ export default function AboutPage(): React.ReactElement {
       </section>
 
       <section className={styles.today} aria-labelledby="about-today">
-        <h2 id="about-today">Where Khondi is today</h2>
+        <h2 id="about-today">Where Phrundi is today</h2>
         <p>
-          Khondi is in early development. This site shows one sample New Orleans trip with illustrative costs. Nothing
-          here is a real-time price, a booking or a guarantee that a place is open or available. Khondi doesn&apos;t sell or
+          Phrundi is in early development. This site shows one sample New Orleans trip with illustrative costs. Nothing
+          here is a real-time price, a booking or a guarantee that a place is open or available. Phrundi doesn&apos;t sell or
           book travel. As live data sources are added, plans will show where their information came from and how current
           it is.
         </p>

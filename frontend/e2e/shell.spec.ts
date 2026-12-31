@@ -4,7 +4,7 @@ import { signedInTest } from "./clerk-fixtures";
 
 const example = "/trips/new-orleans-example";
 const routes = ["/home", "/about", example, "/plan"];
-const footerSentence = "Khondi uses cookies only to keep you signed in. No analytics.";
+const footerSentence = "Phrundi uses cookies only to keep you signed in. No analytics.";
 
 test.describe("site shell", () => {
   test("public pages have accessible landmarks without third-party or estimate requests @public", async ({ page, context }) => {
@@ -23,7 +23,7 @@ test.describe("site shell", () => {
       await expect(page.getByRole("main")).toHaveAttribute("id", "main");
       await expect(page.getByRole("link", { name: "Home" }).first()).toHaveAttribute("href", "/home");
       await expect(page.getByText(footerSentence)).toBeVisible();
-      await expect(page.getByText("© 2026 Khondi")).toBeVisible();
+      await expect(page.getByText("© 2026 Phrundi")).toBeVisible();
       const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
       expect(result.violations).toEqual([]);
     }
@@ -41,9 +41,9 @@ test.describe("site shell", () => {
     for (const path of routes) {
       await page.goto(path);
       await expect(page.getByRole("main").getByText("Your budget, your trip")).toHaveCount(0);
-      await expect(page.locator("link[rel=icon]")).toHaveAttribute("href", "/khondi.svg");
+      await expect(page.locator("link[rel=icon]")).toHaveAttribute("href", "/phrundi.svg");
     }
-    expect((await request.get("/khondi.svg")).status()).toBe(200);
+    expect((await request.get("/phrundi.svg")).status()).toBe(200);
     await page.goto("/home");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Plan the right trip for your budget");
   });
@@ -142,4 +142,57 @@ test.describe("site shell", () => {
     await expect(page.locator("html")).toHaveCSS("scroll-behavior", "auto");
     await expect(cta).toHaveCSS("transition-property", "none");
   });
+});
+
+test("public pages use Phrundi in the shell and omit the old name @public", async ({ page, request }) => {
+  for (const path of ["/about", "/trips/new-orleans-example", "/plan", "/sign-in-unavailable"]) {
+    await page.goto(path);
+    const banner = page.getByRole("banner");
+    const brand = banner.getByRole("link", { name: "Phrundi Your budget, your trip", exact: true });
+    await expect(brand).toBeVisible();
+    await expect(brand).toHaveAttribute("href", "/home");
+    await expect(brand.locator("svg")).toHaveAttribute("aria-hidden", "true");
+    await expect(page.getByRole("contentinfo").locator("svg")).toHaveAttribute("aria-hidden", "true");
+    await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/phrundi.svg");
+    await expect(page.locator("body")).not.toContainText(/Khondi/i, { useInnerText: true });
+    await expect(page).not.toHaveTitle(/Khondi/i);
+    expect(await page.locator('meta[name="description"]').getAttribute("content")).not.toMatch(/Khondi/i);
+    expect(await page.locator("body").ariaSnapshot()).not.toMatch(/Khondi/i);
+  }
+  const icon = await request.get("/phrundi.svg");
+  expect(icon.ok()).toBe(true);
+  expect(icon.headers()["content-type"]).toContain("image/svg+xml");
+  expect(await icon.text()).toContain("M10 24V8h6a5 5 0 0 1 0 10h-6");
+});
+
+test("Phrundi brand and menu fit on one row at 320px @public", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/about");
+  const brand = page.getByRole("link", { name: "Phrundi Your budget, your trip", exact: true });
+  const menu = page.getByRole("button", { name: "Menu" });
+  await expect(menu).toBeVisible();
+  const brandBox = await brand.boundingBox();
+  const menuBox = await menu.boundingBox();
+  if (!brandBox || !menuBox) throw new Error("Expected visible brand and menu controls.");
+  expect(brandBox.x + brandBox.width).toBeLessThanOrEqual(menuBox.x);
+  expect(brandBox.y + brandBox.height / 2).toBeCloseTo(menuBox.y + menuBox.height / 2, 0);
+  for (const box of [brandBox, menuBox]) {
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.x + box.width).toBeLessThanOrEqual(320);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(brand).toBeFocused();
+  await expect(brand).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("Tab");
+  await expect(menu).toBeFocused();
+  await expect(menu).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("Enter");
+  await expect(menu).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
 });

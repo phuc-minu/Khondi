@@ -46,7 +46,7 @@ export function SiteHeader(): React.ReactElement {
         <Link className={styles.brand} href="/home" prefetch={false} onNavigate={closeMenu}>
           <BrandMark />
           <span>
-            Khondi
+            Phrundi
             <small className={styles.tagline}>Your budget, your trip</small>
           </span>
         </Link>
