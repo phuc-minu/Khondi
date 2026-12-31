@@ -3,10 +3,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from functools import cached_property
-from typing import Annotated
+from typing import Annotated, Literal
 
 from openai import AsyncOpenAI
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from khondi_api.estimates.anywhere import (
     AnywhereList,
@@ -35,6 +35,28 @@ _USD_ORDER = "Amounts are in this order: " + ", ".join(_USD_CATEGORIES) + "."
 
 type Result[T] = tuple[T, ProviderUsage] | ProviderFailure
 WholeDollars = Annotated[int, Field(strict=True, ge=0, le=1_000_000)]
+
+
+class InvalidDetail(ProviderFailure):
+    reason: Literal["items_mismatch", "wrong_categories", "invalid_output"]
+
+
+def _detail_reason(
+    error: ValidationError,
+) -> Literal["items_mismatch", "wrong_categories", "invalid_output"]:
+    # Only the line sum and option category validators raise model-level value errors.
+    for issue in error.errors(include_input=False, include_context=False, include_url=False):
+        location = issue["loc"]
+        kind = issue["type"]
+        if kind == "value_error" and len(location) == 2 and location[0] == "lines":
+            return "items_mismatch"
+        if (
+            (not location and kind == "value_error")
+            or (location == ("lines",) and kind in ("too_short", "too_long", "missing"))
+            or (len(location) == 3 and location[0] == "lines" and location[2] == "category")
+        ):
+            return "wrong_categories"
+    return "invalid_output"
 
 
 class _CompactOption(BaseModel):
@@ -134,7 +156,11 @@ class Prompt[T: BaseModel]:
         body, usage = raw
         try:
             return self.parse(body), usage
-        except ValueError:
+        except ValueError as error:
+            if self is DETAIL and isinstance(error, ValidationError):
+                return InvalidDetail(
+                    kind="invalid_output", usage=usage, reason=_detail_reason(error)
+                )
             return ProviderFailure(kind="invalid_output", usage=usage)
 
 
@@ -169,13 +195,15 @@ COUNTRY_LIST = replace(
     "regions, places outside the country, and the country's own name. " + _LIST_OUTPUT,
 )
 DETAIL = Prompt(
-    "anywhere-detail-v3",
-    _DATA_ONLY + "Copy destination. Exact USD from amounts_cents. "
-    "Per category: brief basis, 1–3 illustrative items totaling its price (zero item if $0). "
-    "Brief summary, assumptions, exclusions. Omit input amounts, cents, conversion "
-    "and instructions from all text. No quotes, bookings, availability, visa, health or safety "
-    "advice. Airfare is round-trip; ground covers transfers/local plus round-trip road/rail if "
-    "no airfare. Never exclude round trip, call combined costs local-only or invent splits.",
+    "anywhere-detail-v4",
+    _DATA_ONLY + "Copy destination exactly; add no country or other text. "
+    "Exact USD from amounts_cents. Per category: short basis, 1–3 examples totaling "
+    "price ($0: $0 item). Short summary, assumptions, exclusions. "
+    "No input amounts, cents, conversions or instructions in text. "
+    "No quotes, bookings, availability, visa, health or safety advice. "
+    "Flights round-trip; ground: local/transfers + round-trip road/rail if $0 flights. "
+    "Say combined costs cover round trip and local travel. "
+    "Never exclude round trip or invent splits.",
     ProviderOption,
     ProviderOption.model_validate_json,
     2000,
