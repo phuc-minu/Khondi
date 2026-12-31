@@ -9,7 +9,7 @@ import styles from "../../page.module.css";
 const example = "/trips/new-orleans-example";
 
 export const metadata: Metadata = {
-  title: { absolute: "Khondi — Plan the right trip for your budget" },
+  title: { absolute: "Phrundi — Plan the right trip for your budget" },
   description: "Plan the right trip for your budget, with a day-by-day plan and every estimated cost laid out.",
 };
 
@@ -53,7 +53,7 @@ export default function Home(): React.ReactElement {
       </section>
 
       <section aria-labelledby="features-title">
-        <h2 id="features-title" className={styles.featuresTitle}>Why Khondi is different</h2>
+        <h2 id="features-title" className={styles.featuresTitle}>Why Phrundi is different</h2>
         <div className={styles.features}>
           <div className={styles.feature}>
             <h3>Budget first</h3>

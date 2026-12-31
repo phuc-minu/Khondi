@@ -5,13 +5,13 @@ const example = "/trips/new-orleans-example";
 
 test("renders the four landing sections and the approved metadata", async ({ page }) => {
   expect((await page.goto("/home"))?.status()).toBe(200);
-  await expect(page).toHaveTitle("Khondi — Plan the right trip for your budget");
+  await expect(page).toHaveTitle("Phrundi — Plan the right trip for your budget");
   await expect(page.locator('meta[name="description"]')).toHaveAttribute(
     "content", "Plan the right trip for your budget, with a day-by-day plan and every estimated cost laid out.",
   );
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(["Plan the right trip for your budget"]);
   await expect(page.getByRole("heading", { level: 2 })).toHaveText([
-    "How it works", "Why Khondi is different", "Sample trip: New Orleans for $3,000",
+    "How it works", "Why Phrundi is different", "Sample trip: New Orleans for $3,000",
   ]);
   const steps = page.getByRole("region", { name: "How it works" }).getByRole("listitem");
   await expect(steps.locator("strong")).toHaveText(["Set your budget", "See what fits", "Get a grounded plan"]);
@@ -72,7 +72,7 @@ for (const width of [320, 375, 768, 1280]) {
     }
 
     const steps = page.getByRole("region", { name: "How it works" }).getByRole("listitem");
-    const features = page.getByRole("region", { name: "Why Khondi is different" }).locator("h3");
+    const features = page.getByRole("region", { name: "Why Phrundi is different" }).locator("h3");
     for (const cards of [steps, features.locator("..")]) {
       const boxes = await cards.evaluateAll((elements) => elements.map((element) => {
         const { left, top, right } = element.getBoundingClientRect();
