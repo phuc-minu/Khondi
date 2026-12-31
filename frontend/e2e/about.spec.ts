@@ -5,16 +5,16 @@ test.describe("about page", () => {
   test("has the title, one h1 and h2 sections in order", async ({ page }) => {
     const response = await page.goto("/about");
     expect(response?.status()).toBe(200);
-    await expect(page).toHaveTitle("About — Khondi");
+    await expect(page).toHaveTitle("About — Phrundi");
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("About Khondi");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("About Phrundi");
     await expect(page.getByRole("heading", { level: 2 })).toHaveText([
       "Who it's for",
       "What makes it different",
       "How it works",
-      "Where Khondi is today",
+      "Where Phrundi is today",
     ]);
-    await expect(page.getByText("Khondi is in early development. This site shows one sample New Orleans trip with illustrative costs. Nothing here is a real-time price, a booking or a guarantee that a place is open or available. Khondi doesn't sell or book travel. As live data sources are added, plans will show where their information came from and how current it is.")).toBeVisible();
+    await expect(page.getByText("Phrundi is in early development. This site shows one sample New Orleans trip with illustrative costs. Nothing here is a real-time price, a booking or a guarantee that a place is open or available. Phrundi doesn't sell or book travel. As live data sources are added, plans will show where their information came from and how current it is.")).toBeVisible();
     await expect(page.getByRole("list").filter({ hasText: "Set your budget" }).getByRole("listitem")).toHaveCount(3);
   });
 

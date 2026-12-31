@@ -56,7 +56,7 @@ export default function NewOrleansExamplePage(): React.ReactElement {
       </section>
       <div className={styles.actions}>
         <LinkButton href="/plan?from=new-orleans-example" variant="primary" prefetch={false}>Customize this trip</LinkButton>
-        <LinkButton href="/about" variant="secondary" prefetch={false}>About Khondi</LinkButton>
+        <LinkButton href="/about" variant="secondary" prefetch={false}>About Phrundi</LinkButton>
       </div>
     </article>
   );

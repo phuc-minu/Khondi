@@ -15,8 +15,8 @@ export function SiteFooter(): React.ReactElement {
             ))}
           </ul>
         </nav>
-        <p>Khondi uses cookies only to keep you signed in. No analytics.</p>
-        <p>© 2026 Khondi</p>
+        <p>Phrundi uses cookies only to keep you signed in. No analytics.</p>
+        <p>© 2026 Phrundi</p>
       </div>
     </footer>
   );
