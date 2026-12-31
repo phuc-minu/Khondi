@@ -74,7 +74,7 @@ createServer(async (request, response) => {
       send(410, { code: "report_invalid", message: "This report is unavailable." });
       return;
     }
-    send(200, compare(anywhereOption(option, Number(people), Number(nights)), Number(budget) * 100));
+    send(200, compare(anywhereOption(option, Number(people), Number(nights), fixtureIndex === "-2"), Number(budget) * 100));
     return;
   }
   const match = cases.get(origin);
@@ -94,9 +94,10 @@ createServer(async (request, response) => {
     const report_id = randomUUID();
     const people = adults + children;
     const nights = (Date.parse(end_date) - Date.parse(start_date)) / 86_400_000;
+    const roadTrip = origin === "Fixture road trip";
     const options = (countryOptions[countryIndex] ?? estimates.options).map((option, option_index) => {
       const { destination, total_cents, difference_cents, status, label } =
-        compare(anywhereOption(option, people, nights), budget_cents);
+        compare(anywhereOption(option, people, nights, roadTrip), budget_cents);
       const reason = countryIndex === -1 ? reasons[option_index] : `Explore ${destination}.`;
       return { option_index, destination, reason, total_cents, difference_cents, status, label };
     }).sort(byBudget);
@@ -105,7 +106,7 @@ createServer(async (request, response) => {
     if (origin === "Fixture malformed list") options[0].reason = 42;
     send(200, {
       version: "anywhere-v1", currency: "USD", report_id, budget_cents, options,
-      report_token: `${budget_usd}.${report_id}_${countryIndex}_${people}_${nights}`,
+      report_token: `${budget_usd}.${report_id}_${roadTrip ? -2 : countryIndex}_${people}_${nights}`,
       expires_at: new Date(Date.now() + 30 * 60_000).toISOString(),
     });
     return;
@@ -115,19 +116,26 @@ createServer(async (request, response) => {
   send(200, { ...report, budget_cents, options });
 }).listen(4304, "::1");
 
-function anywhereOption(option, people, nights) {
+function anywhereOption(option, people, nights, roadTrip) {
   const travellers = `${people} ${people === 1 ? "traveller" : "travellers"}`;
   const stay = `${nights} ${nights === 1 ? "night" : "nights"}`;
+  const airfare = option.lines.find((line) => line.category === "Flights")?.amount_cents ?? 0;
+  const hasAirfare = !roadTrip && Math.round(airfare * people / 2) > 0;
   const lines = option.lines.map((line) => {
     const { category } = line;
     const essential = category === "Lodging" || category === "Food";
-    const amount_cents = Math.round(line.amount_cents * (essential ? people * nights / 6 : people / 2));
+    let base = line.amount_cents;
+    if (roadTrip && category === "Flights") base = 0;
+    if (roadTrip && category === "Local transport") base += airfare;
+    const amount_cents = Math.round(base * (essential ? people * nights / 6 : people / 2));
     const basis = {
       Flights: amount_cents ? `Estimated round-trip airfare for ${travellers}.` : "No airfare assumed.",
       Lodging: `Estimated lodging for ${travellers} for ${stay}.`,
       Food: `Estimated meals for ${travellers} across the trip.`,
       "Local transport": amount_cents
-        ? "Estimated ground travel for the trip, including any travel to and from the destination by road or rail."
+        ? (hasAirfare
+          ? "Estimated ground transport for the trip, such as transfers and local travel."
+          : "Estimated ground transport for getting there and back by road or rail, and getting around during the trip.")
         : "No ground transport costs assumed.",
       Activities: amount_cents ? "Estimated activities for the group." : "No paid activities assumed.",
       Other: amount_cents ? "Estimated additional trip expenses." : "No other expenses assumed.",

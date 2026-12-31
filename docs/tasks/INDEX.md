@@ -37,7 +37,7 @@ One line per task. Updated in the same commit as each handoff file. The PR label
 | [T0033](T0033-fast-options/) | Anywhere in under five seconds (epic #94, after T0032) | merged; repeat live timing run passed (10 of 10) | #125 (v1), #133 (v2), #143 (v3) | #129, #134, #138 (B1), #139 (B2), #140 (C), #145 (v3) | `36-timing-report-2.md` |
 | [T0037](T0037-country-city-options/) | Five city options for a country (epic #94, after T0035) | merged; live run passed (10 of 10) | #149 (spec v1) | [#150](https://github.com/phuc-minu/Khondi/pull/150), [#152](https://github.com/phuc-minu/Khondi/pull/152) | `09-live-run.md` |
 | [T0040](T0040-believable-prices/) | Believable list prices (#164, epic #94) | merged; live run passed (12 of 12) | [#166](https://github.com/phuc-minu/Khondi/pull/166) (spec v1) | [#167](https://github.com/phuc-minu/Khondi/pull/167) | `08-live-run.md` |
-| [T0041](T0041-getting-there/) | Say clearly whether getting there is included (#169, epic #94) | awaiting-plan-approval | spec v1 PR open | – | `01-spec.md` |
+| [T0041](T0041-getting-there/) | Say clearly whether getting there is included (#169, epic #94) | merged; live run failed (9 of 10), fix approved | [#173](https://github.com/phuc-minu/Khondi/pull/173) (spec v1) | [#177](https://github.com/phuc-minu/Khondi/pull/177) | `08-fix-brief.md` |
 | [T0031](T0031-destination-options/) | Five destination options (epic #94, after T0030) | merged (re-run: budget-anchoring defect, follow-up needed) | #118 (spec v1) | [Draft PR](https://github.com/phuc-minu/Khondi/pulls?q=is%3Apr+head%3Acodex%2FT0031-destination-options) | `05-merge-record.md` |
 | [T0032](T0032-prompt-v4/) | Estimates must not anchor to the budget (prompt v4) (epic #94) | merged; live comparison: anchoring fixed, criterion 1 missed (19 of 20 valid) | #124 (spec v1) | #126, #157 | `09-live-comparison.md` |
 | [T0042](T0042-phrundi-name/) | Show the name Phrundi (#172) | needs-claude-review | #174 (spec v2) | – | `03-codex-handoff.md` |
@@ -45,6 +45,7 @@ One line per task. Updated in the same commit as each handoff file. The PR label
 | [T0035](T0035-affordable-first/) | Show affordable places first (epic #94) | merged | #143 (spec v1) | [#148](https://github.com/phuc-minu/Khondi/pull/148) | `08-merge-record.md` |
 | [T0038](T0038-country-polish/) | Country search polish (#153, epic #94) | merged | #156 (spec v1) | #160 | `05-merge-record.md` |
 | [T0036](T0036-private-database/) | Private database network | merged | #146 (spec v1) | #151 | `12-merge-record.md` |
+| [T0043](T0043-near-and-far/) | Mix nearby and farther places (#170, epic #94) | awaiting-plan-approval | spec v1 PR open | – | `01-spec.md` |
 | [T0039](T0039-honest-budget/) | Honest budget answers (#158, #127, epic #94) | merged; live run passed (list pricing follow-up #164) | [#162](https://github.com/phuc-minu/Khondi/pull/162) (spec v1) | #163 | `06-live-run.md` |
 
 States: `awaiting-plan-approval`, `in-progress`, `needs-claude-review`, `needs-rework`, `ready-to-merge`, `needs-owner-approval`, `blocked`, `merged`, `cancelled`. An issue is closed only after its PR merged and the post-merge `e2e` job on `main` passed. Older task folders may say `ready-for-phil`; that state was retired on 2026-11-23 ([D0001](../decisions/D0001-claude-merges-code.md)).

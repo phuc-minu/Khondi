@@ -241,7 +241,7 @@ signedInTest("shows large overages and opens a card whose money reason is hidden
   const widths = info.project.name === "mobile" ? [320, 390] : [1280];
   await page.setViewportSize({ width: widths[0], height: 800 });
   await page.goto("/budget");
-  await fillTrip(page, "SFO", "100", "Anywhere");
+  await fillTrip(page, "Fixture road trip", "100", "Anywhere");
   await submit(page);
   await expect(page.getByRole("heading", { name: "Your destination options" })).toBeFocused();
   const list = page.getByRole("list", { name: "Destination estimates" });
@@ -272,11 +272,18 @@ signedInTest("shows large overages and opens a card whose money reason is hidden
     await expect(page.getByRole("row", { name: /Estimated trip total/ })).toContainText("$2,800");
     await expect(page.getByRole("row", { name: /^Lodging/ })).toContainText("Estimated lodging for 2 travellers for 3 nights.");
     const ground = page.getByRole("row", { name: /^Ground transport/ });
-    await expect(ground).toContainText("Estimated ground travel for the trip, including any travel to and from the destination by road or rail.");
-    await expect(ground.getByRole("button", { name: "Breakdown for Ground transport" })).toBeVisible();
-    await checkLayout(page);
+    await expect(ground).toContainText("Estimated ground transport for getting there and back by road or rail, and getting around during the trip.");
+    const groundBreakdown = ground.getByRole("button", { name: "Breakdown for Ground transport" });
+    const back = page.getByRole("button", { name: "Back to destination options" });
     await page.keyboard.press("Tab");
-    await expect(page.getByRole("button", { name: "Back to destination options" })).toBeFocused();
+    await expect(back).toBeFocused();
+    await tabTo(page, groundBreakdown);
+    await page.keyboard.press("Space");
+    await expect(groundBreakdown).toHaveAttribute("aria-expanded", "true");
+    await checkLayout(page);
+    await page.keyboard.press("Enter");
+    await expect(groundBreakdown).toHaveAttribute("aria-expanded", "false");
+    await tabTo(page, back);
     await page.keyboard.press("Enter");
     await expect(card).toBeFocused();
   }

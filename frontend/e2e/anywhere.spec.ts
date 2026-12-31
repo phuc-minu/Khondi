@@ -234,6 +234,12 @@ signedInTest("a failed breakdown can be retried and leaves the other destination
     await page.route(detailPath, (route) => route.fulfill({ status, json: { code, reason, message: text } }), { times: 1 });
     await (await choice(page, "Try again").count() ? choice(page, "Try again") : choice(page, first)).click();
     await expect(page.getByRole("main").getByRole("alert")).toContainText(text);
+    if (code === "estimate_incomplete") {
+      await expect(page.getByRole("table")).toHaveCount(0);
+      await expect(page.getByRole("list", { name: "Destination estimates" }).getByRole("listitem")).toHaveCount(5);
+      await expect(choice(page, "Close")).toBeVisible();
+      await expect(choice(page, "Try again")).toBeVisible();
+    }
     if (reason === "paused") {
       await expect(choice(page, "Try again")).toHaveCount(0);
       await choice(page, "Change trip details").click();
@@ -248,6 +254,11 @@ signedInTest("a failed breakdown can be retried and leaves the other destination
   await choice(page, "Try again").click();
   await expect(heading(page, first)).toBeFocused();
   await layout(page);
+  await back(page);
+  await choice(page, "Change trip details").click();
+  await expect(page.getByLabel(originLabel)).toHaveValue("Chicago");
+  await expect(page.getByLabel("Destination")).toHaveValue("");
+  await expect(page.getByLabel("Your total budget (USD)")).toHaveValue("3000");
 });
 
 signedInTest("a named search continues to use the existing estimate endpoint and view @anywhere", async ({ page }) => {

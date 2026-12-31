@@ -5,6 +5,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime, tzinfo
 from decimal import Decimal
 from hashlib import sha256
+from pathlib import Path
 from secrets import token_urlsafe
 from uuid import UUID
 
@@ -201,6 +202,21 @@ def test_report_excludes_origin(
     ] == ([("origin_match", 1)] * 2 if status == 502 else [])
 
 
+@pytest.mark.parametrize("country", ["", "United States"], ids=["blank", "country"])
+@pytest.mark.parametrize(
+    ("flights", "ground", "ground_basis"),
+    [
+        (
+            0,
+            250,
+            "Estimated ground transport for getting there and back by road or rail, "
+            "and getting around during the trip.",
+        ),
+        (900, 250, "Estimated ground transport for the trip, such as transfers and local travel."),
+        (900, 0, "No ground transport costs assumed."),
+        (0, 0, "No ground transport costs assumed."),
+    ],
+)
 @pytest.mark.parametrize(
     ("adults", "children", "nights", "travellers", "stay"),
     [
@@ -209,6 +225,10 @@ def test_report_excludes_origin(
     ],
 )
 def test_anywhere_detail_writes_basis_from_the_trip_and_saved_prices(
+    country: str,
+    flights: int,
+    ground: int,
+    ground_basis: str,
     adults: int,
     children: int,
     nights: int,
@@ -221,10 +241,10 @@ def test_anywhere_detail_writes_basis_from_the_trip_and_saved_prices(
     full = sample().estimate
     detail = full.options[0].model_copy(deep=True)
     costs = {
-        "Flights": 0 if adults == 1 else 900,
+        "Flights": flights,
         "Lodging": 1050,
         "Food": 450,
-        "Local transport": 250 if adults == 1 else 0,
+        "Local transport": ground,
         "Activities": 0 if adults == 1 else 350,
         "Other": 0 if adults == 1 else 40,
     }
@@ -232,6 +252,8 @@ def test_anywhere_detail_writes_basis_from_the_trip_and_saved_prices(
         line.basis = "Supplied amount: 0 cents."
         line.amount_usd = Decimal(costs[line.category])
         line.breakdown = [line.breakdown[0].model_copy(update={"amount_usd": line.amount_usd})]
+    if not (flights or ground):
+        detail.not_included = [f"Travel from Detroit to {detail.destination} and return"]
     full.options[0] = detail
     outputs = iter((json.dumps({"options": compact_options(full)}), detail.model_dump_json()))
     use_openai(monkeypatch, lambda _: httpx.Response(200, json=synthetic_response(next(outputs))))
@@ -239,7 +261,13 @@ def test_anywhere_detail_writes_basis_from_the_trip_and_saved_prices(
     with TestClient(app) as client:
         report = client.post(
             REPORT,
-            json=trip(nights=nights, destination="", adults=adults, children=children),
+            json=trip(
+                origin="Detroit",
+                nights=nights,
+                destination=country,
+                adults=adults,
+                children=children,
+            ),
             headers=headers,
         )
         assert report.status_code == 200, report.text
@@ -253,6 +281,8 @@ def test_anywhere_detail_writes_basis_from_the_trip_and_saved_prices(
     answer = response.json()
     assert answer["total_cents"] == card["total_cents"]
     assert answer["difference_cents"] == card["difference_cents"]
+    assert answer["status"] == card["status"]
+    assert answer["not_included"] == detail.not_included
     assert {line["category"]: line["amount_cents"] for line in answer["lines"]} == {
         category: amount * 100 for category, amount in costs.items()
     }
@@ -262,12 +292,7 @@ def test_anywhere_detail_writes_basis_from_the_trip_and_saved_prices(
         else "No airfare assumed.",
         "Lodging": f"Estimated lodging for {travellers} for {stay}.",
         "Food": f"Estimated meals for {travellers} across the trip.",
-        "Local transport": (
-            "Estimated ground travel for the trip, including any travel to and from "
-            "the destination by road or rail."
-            if costs["Local transport"]
-            else "No ground transport costs assumed."
-        ),
+        "Local transport": ground_basis,
         "Activities": "Estimated activities for the group."
         if costs["Activities"]
         else "No paid activities assumed.",
@@ -275,6 +300,130 @@ def test_anywhere_detail_writes_basis_from_the_trip_and_saved_prices(
         if costs["Other"]
         else "No other expenses assumed.",
     }
+
+
+@pytest.mark.parametrize("airfare", [0, 900])
+@pytest.mark.parametrize("outcome", ["corrected", "refused", "deadline"])
+@pytest.mark.parametrize(
+    "exclusion",
+    [
+        "Travel from Detroit to Toledo and return",
+        "  TRAVEL  FROM Detroit, Michigan to TOLEDO, Ohio and return. ",
+    ],
+)
+def test_recorded_toledo_detail(
+    airfare: int,
+    outcome: str,
+    exclusion: str,
+    fixture_mode: None,
+    private_key: rsa.RSAPrivateKey,
+    monkeypatch: pytest.MonkeyPatch,
+    log_lines: LogLines,
+) -> None:
+    record = (
+        Path(__file__).resolve().parents[2] / "docs/tasks/T0040-believable-prices/08-live-run.md"
+    )
+    answer = next(
+        json.loads(line.removeprefix("DETAIL "))
+        for line in record.read_text(encoding="utf-8").splitlines()
+        if line.startswith("DETAIL ") and '"destination":"Toledo, Ohio"' in line
+    )
+    detail = {
+        key: answer[key]
+        for key in ("destination", "summary", "lines", "assumptions", "not_included")
+    }
+    for line in detail["lines"]:
+        line["amount_usd"] = str(Decimal(line.pop("amount_cents")) / 100)
+        for item in line["breakdown"]:
+            item["amount_usd"] = str(Decimal(item.pop("amount_cents")) / 100)
+    detail["not_included"][0] = exclusion
+    flight = next(line for line in detail["lines"] if line["category"] == "Flights")
+    flight["amount_usd"] = flight["breakdown"][0]["amount_usd"] = str(airfare)
+    options = [
+        {"place": city, "usd": [airfare, 1100, 300, 100, 180, 110], "why": "Museums."}
+        for city in ("Toledo, Ohio", "Ann Arbor", "Grand Rapids", "Cleveland", "Chicago")
+    ]
+    corrected = json.loads(json.dumps(detail))
+    corrected["not_included"] = [
+        "Optional train upgrade",
+        "Airport parking beyond the allowance",
+        "Extra baggage fees",
+        "Travel from Miami to Orlando and return",
+    ]
+    ground = next(line for line in corrected["lines"] if line["category"] == "Local transport")
+    ground["explanation"] = "Estimated travel to Toledo and back, plus local transport."
+    ground["breakdown"][0]["label"] = "Round-trip and local ground transport"
+    bodies = iter([{"options": options}, detail, corrected if outcome == "corrected" else detail])
+
+    def respond(_: httpx.Request) -> httpx.Response:
+        body = next(bodies)
+        if outcome == "deadline" and body is detail:
+            loop = asyncio.get_running_loop()
+            after_deadline = loop.time() + 16
+            monkeypatch.setattr(loop, "time", lambda: after_deadline)
+        return httpx.Response(200, json=synthetic_response(json.dumps(body)))
+
+    use_openai(monkeypatch, respond)
+    headers = bearer(private_key)
+    with TestClient(app) as client:
+        report = client.post(
+            REPORT,
+            json=trip(
+                origin="Detroit" if exclusion.startswith("Travel") else "Detroit, Michigan",
+                destination="",
+                nights=1,
+                adults=4,
+                children=4,
+                budget_usd=100,
+            ),
+            headers=headers,
+        )
+        assert report.status_code == 200, report.text
+        card = report.json()["options"][0]
+        response = client.post(
+            DETAIL,
+            json={
+                "report_token": report.json()["report_token"],
+                "option_index": card["option_index"],
+            },
+            headers=headers,
+        )
+    body = response.json()
+    assert response.status_code == (200 if outcome == "corrected" else 502), (
+        response.status_code,
+        body.get("total_cents"),
+        body.get("not_included"),
+    )
+    if outcome == "corrected":
+        assert body["not_included"] == corrected["not_included"], (
+            response.status_code,
+            body["total_cents"],
+            body["not_included"],
+        )
+        assert {key: body[key] for key in ("total_cents", "difference_cents", "status")} == {
+            key: card[key] for key in ("total_cents", "difference_cents", "status")
+        }
+        assert body["total_cents"] == 179_000 + airfare * 100
+        assert {line["category"]: line["amount_cents"] for line in body["lines"]} == {
+            "Flights": airfare * 100,
+            "Lodging": 110_000,
+            "Food": 30_000,
+            "Local transport": 10_000,
+            "Activities": 18_000,
+            "Other": 11_000,
+        }
+    else:
+        assert body["code"] == "estimate_incomplete"
+        assert "lines" not in body
+    attempts = 1 if outcome == "deadline" else 2
+    assert request_summaries(log_lines)[-1]["attempts"] == attempts
+    refusals = [line for line in log_lines() if line["message"] == "anywhere.detail_refused"]
+    assert [(line["reason"], line["count"]) for line in refusals] == [
+        ("round_trip_excluded", 1)
+    ] * (1 if outcome == "corrected" else attempts)
+    assert all(
+        "Detroit" not in json.dumps(line) and "Toledo" not in json.dumps(line) for line in refusals
+    )
 
 
 def test_fixture_routes_reject_untrusted_state_and_replay(
@@ -515,7 +664,7 @@ def test_luna_reserves_each_of_twelve_attempts(
             assert await connection.fetchval(reservation_amount) == 1210
             output = json.dumps({"options": refused if len(calls) == 1 else compact})
         else:
-            assert fmt["name"] == "anywhere-detail-v2" and body["max_output_tokens"] == 2000
+            assert fmt["name"] == "anywhere-detail-v3" and body["max_output_tokens"] == 2000
             assert data["trip"]["origin"] == origin and "budget_usd" not in data["trip"]
             detail_countries.append(data.get("country"))
             assert await connection.fetchval(reservation_amount) == 1460
@@ -616,7 +765,7 @@ def test_luna_reserves_each_of_twelve_attempts(
             await connection.close()
 
     asyncio.run(run())
-    assert calls == [list_version] * 2 + ["anywhere-detail-v2"] * 10
+    assert calls == [list_version] * 2 + ["anywhere-detail-v3"] * 10
     assert detail_countries == [destination or None] * 10
     assert value(database, "SELECT sum(attempts) FROM anywhere_claim") == 10
     assert value(database, "SELECT count(*) FROM estimate_reservation") == 0
@@ -632,8 +781,8 @@ def test_luna_reserves_each_of_twelve_attempts(
     ]
     assert [row["prompt_version"] for row in summaries] == [
         list_version,
-        *(["anywhere-detail-v2"] if destination else []),
-        *(["anywhere-detail-v2"] * 10),
+        *(["anywhere-detail-v3"] if destination else []),
+        *(["anywhere-detail-v3"] * 10),
     ]
     for row in summaries:
         succeeded = row["outcome"] == "ok"
