@@ -23,6 +23,7 @@ from khondi_api.db import make_engine
 from khondi_api.estimates.anywhere import (
     AnywhereList,
     AnywhereReport,
+    DetailRefusal,
     DetailSelection,
     matches_origin,
 )
@@ -32,6 +33,7 @@ from khondi_api.estimates.anywhere_provider import (
     INPUT_CEILING,
     LIST,
     MODEL,
+    InvalidDetail,
     Prompt,
     Result,
     fixture_detail,
@@ -114,10 +116,7 @@ def check_round_trip_exclusion(
     }
     count = sum(sentence_key(entry) in exclusions for entry in detail.not_included)
     if count:
-        logger.info(
-            "anywhere.detail_refused", extra={"reason": "round_trip_excluded", "count": count}
-        )
-        raise ValueError("round trip excluded")
+        raise DetailRefusal("round_trip_excluded", count)
 
 
 def write_detail_basis(detail: BudgetOption, trip: EstimateInput) -> None:
@@ -266,6 +265,11 @@ class AnywhereSession:
                             await complete_transaction(claim.release(unstarted=True))
             if isinstance(result, ProviderFailure):
                 if result.kind == "invalid_output":
+                    if prompt is DETAIL:
+                        reason = (
+                            result.reason if isinstance(result, InvalidDetail) else "invalid_output"
+                        )
+                        logger.info("anywhere.detail_refused", extra={"reason": reason, "count": 1})
                     continue
                 failure = unavailable(result.kind)
                 if result.retryable and index == 0:
@@ -273,7 +277,16 @@ class AnywhereSession:
                 raise failure
             try:
                 return accept(result[0])
-            except ValueError:
+            except ValueError as error:
+                if prompt is DETAIL:
+                    refusal = error if isinstance(error, DetailRefusal) else None
+                    logger.info(
+                        "anywhere.detail_refused",
+                        extra={
+                            "reason": refusal.reason if refusal else "invalid_output",
+                            "count": refusal.count if refusal else 1,
+                        },
+                    )
                 continue
         raise incomplete
 
