@@ -252,6 +252,11 @@ def test_anywhere_detail_writes_basis_from_the_trip_and_saved_prices(
         line.basis = "Supplied amount: 0 cents."
         line.amount_usd = Decimal(costs[line.category])
         line.breakdown = [line.breakdown[0].model_copy(update={"amount_usd": line.amount_usd})]
+        if line.category == "Local transport" and ground:
+            line.breakdown = [
+                line.breakdown[0].model_copy(update={"label": label, "amount_usd": Decimal(value)})
+                for label, value in (("Local only", ground - 10), ("Taxi", 10))
+            ]
     if not (flights or ground):
         detail.not_included = [f"Travel from Detroit to {detail.destination} and return"]
     full.options[0] = detail
@@ -279,6 +284,18 @@ def test_anywhere_detail_writes_basis_from_the_trip_and_saved_prices(
         )
     assert response.status_code == 200, response.text
     answer = response.json()
+    row = next(line for line in answer["lines"] if line["category"] == "Local transport")
+    if not ground:
+        expected = "Budget separately for any ground travel you may need.", "Ground transport"
+    elif flights:
+        expected = (
+            "Round-trip airfare is listed separately under Flights.",
+            "Transfers and local travel",
+        )
+    else:
+        expected = "This is one estimate for both parts of the trip.", "Round trip and local travel"
+    assert row["explanation"] == expected[0]
+    assert row["breakdown"] == [{"label": expected[1], "amount_cents": ground * 100}]
     assert answer["total_cents"] == card["total_cents"]
     assert answer["difference_cents"] == card["difference_cents"]
     assert answer["status"] == card["status"]
@@ -300,6 +317,68 @@ def test_anywhere_detail_writes_basis_from_the_trip_and_saved_prices(
         if costs["Other"]
         else "No other expenses assumed.",
     }
+
+
+@pytest.mark.parametrize("city", ["Toledo, Ohio", "Windsor", "Milan", "Rome"])
+@pytest.mark.parametrize("bad_sum", [False, True])
+def test_second_run_ground_transport(
+    city: str,
+    bad_sum: bool,
+    fixture_mode: None,
+    private_key: rsa.RSAPrivateKey,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    record = Path(__file__).with_name("t0041-run2.json")
+    answer = json.loads(record.read_text(encoding="utf-8"))[city]
+    detail = {
+        key: answer[key]
+        for key in ("destination", "summary", "lines", "assumptions", "not_included")
+    }
+    prices = {line["category"]: line["amount_cents"] for line in detail["lines"]}
+    for line in detail["lines"]:
+        line["amount_usd"] = str(Decimal(line.pop("amount_cents")) / 100)
+        for item in line["breakdown"]:
+            item["amount_usd"] = str(Decimal(item.pop("amount_cents")) / 100)
+        if bad_sum and line["category"] == "Local transport":
+            line["breakdown"][0]["amount_usd"] = "1"
+    options = compact_options(sample().estimate)
+    options[0] = {
+        "place": city,
+        "usd": [value // 100 for value in prices.values()],
+        "why": "Museums.",
+    }
+    outputs = iter(({"options": options}, detail, detail))
+    use_openai(
+        monkeypatch,
+        lambda _: httpx.Response(200, json=synthetic_response(json.dumps(next(outputs)))),
+    )
+    headers = bearer(private_key)
+    with TestClient(app) as client:
+        report = client.post(
+            REPORT, json=trip(origin="Detroit", destination="", nights=1), headers=headers
+        )
+        assert report.status_code == 200, report.text
+        response = client.post(
+            DETAIL,
+            json={"report_token": report.json()["report_token"], "option_index": 0},
+            headers=headers,
+        )
+    if bad_sum:
+        assert response.status_code == 502
+        assert next(outputs, None) is None
+        return
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["total_cents"] == answer["total_cents"]
+    assert {line["category"]: line["amount_cents"] for line in result["lines"]} == prices
+    row = next(line for line in result["lines"] if line["category"] == "Local transport")
+    if prices["Flights"]:
+        assert row["explanation"] == "Round-trip airfare is listed separately under Flights."
+        label = "Transfers and local travel"
+    else:
+        assert row["explanation"] == "This is one estimate for both parts of the trip."
+        label = "Round trip and local travel"
+    assert row["breakdown"] == [{"label": label, "amount_cents": prices["Local transport"]}]
 
 
 @pytest.mark.parametrize("airfare", [0, 900])
@@ -664,7 +743,7 @@ def test_luna_reserves_each_of_twelve_attempts(
             assert await connection.fetchval(reservation_amount) == 1210
             output = json.dumps({"options": refused if len(calls) == 1 else compact})
         else:
-            assert fmt["name"] == "anywhere-detail-v4" and body["max_output_tokens"] == 2000
+            assert fmt["name"] == "anywhere-detail-v5" and body["max_output_tokens"] == 2000
             assert data["trip"]["origin"] == origin and "budget_usd" not in data["trip"]
             detail_countries.append(data.get("country"))
             assert await connection.fetchval(reservation_amount) == 1460
@@ -765,7 +844,7 @@ def test_luna_reserves_each_of_twelve_attempts(
             await connection.close()
 
     asyncio.run(run())
-    assert calls == [list_version] * 2 + ["anywhere-detail-v4"] * 10
+    assert calls == [list_version] * 2 + ["anywhere-detail-v5"] * 10
     assert detail_countries == [destination or None] * 10
     assert value(database, "SELECT sum(attempts) FROM anywhere_claim") == 10
     assert value(database, "SELECT count(*) FROM estimate_reservation") == 0
@@ -781,8 +860,8 @@ def test_luna_reserves_each_of_twelve_attempts(
     ]
     assert [row["prompt_version"] for row in summaries] == [
         list_version,
-        *(["anywhere-detail-v4"] if destination else []),
-        *(["anywhere-detail-v4"] * 10),
+        *(["anywhere-detail-v5"] if destination else []),
+        *(["anywhere-detail-v5"] * 10),
     ]
     for row in summaries:
         succeeded = row["outcome"] == "ok"
