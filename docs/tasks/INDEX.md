@@ -45,7 +45,7 @@ One line per task. Updated in the same commit as each handoff file. The PR label
 | [T0035](T0035-affordable-first/) | Show affordable places first (epic #94) | merged | #143 (spec v1) | [#148](https://github.com/phuc-minu/Khondi/pull/148) | `08-merge-record.md` |
 | [T0038](T0038-country-polish/) | Country search polish (#153, epic #94) | merged | #156 (spec v1) | #160 | `05-merge-record.md` |
 | [T0036](T0036-private-database/) | Private database network | merged | #146 (spec v1) | #151 | `12-merge-record.md` |
-| [T0043](T0043-near-and-far/) | Mix nearby and farther places (#170, epic #94) | awaiting-plan-approval | spec v1 PR open | – | `01-spec.md` |
+| [T0043](T0043-near-and-far/) | Mix nearby and farther places (#170, epic #94) | awaiting-plan-approval (spec v2) | [#175](https://github.com/phuc-minu/Khondi/pull/175) (spec v1) | [#184](https://github.com/phuc-minu/Khondi/pull/184) | `05-spec-v2.md` |
 | [T0039](T0039-honest-budget/) | Honest budget answers (#158, #127, epic #94) | merged; live run passed (list pricing follow-up #164) | [#162](https://github.com/phuc-minu/Khondi/pull/162) (spec v1) | #163 | `06-live-run.md` |
 | [T0045](T0045-flaky-country-test/) | Country question focus race (#181) | approved for merge | test only | #188 | `04-claude-review-r1.md` |
 
