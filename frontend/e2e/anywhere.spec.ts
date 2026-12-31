@@ -24,6 +24,11 @@ function back(page: Page) {
   return choice(page, "Back to destination options").click();
 }
 
+async function changeTripDetails(page: Page) {
+  await choice(page, "Change trip details").click();
+  await expect(page.getByLabel(originLabel)).toBeFocused();
+}
+
 async function search(page: Page, budget = "3000", destination = "", origin = "Chicago", nights = 3) {
   const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
   await page.getByLabel(originLabel).fill(origin);
@@ -171,8 +176,7 @@ signedInTest("ignores a late reply for another selection and clears the cached d
   const cookies = await page.context().cookies();
   expect(cookies.some(({ value }) => value.includes(report_token))).toBe(false);
 
-  await choice(page, "Change trip details").click();
-  await expect(page.getByLabel(originLabel)).toBeFocused();
+  await changeTripDetails(page);
   await expect(page.getByRole("table")).toHaveCount(0);
   const nextReport = page.waitForResponse((response) => new URL(response.url()).pathname === listPath);
   await search(page, "3200");
@@ -242,7 +246,7 @@ signedInTest("a failed breakdown can be retried and leaves the other destination
     }
     if (reason === "paused") {
       await expect(choice(page, "Try again")).toHaveCount(0);
-      await choice(page, "Change trip details").click();
+      await changeTripDetails(page);
       await search(page);
     }
   }
@@ -255,7 +259,7 @@ signedInTest("a failed breakdown can be retried and leaves the other destination
   await expect(heading(page, first)).toBeFocused();
   await layout(page);
   await back(page);
-  await choice(page, "Change trip details").click();
+  await changeTripDetails(page);
   await expect(page.getByLabel(originLabel)).toHaveValue("Chicago");
   await expect(page.getByLabel("Destination")).toHaveValue("");
   await expect(page.getByLabel("Your total budget (USD)")).toHaveValue("3000");
@@ -352,7 +356,7 @@ signedInTest("shows five priced French cities and opens their matching breakdown
   const usage = await fetch(endpoint);
   expect(await usage.json()).toEqual({ count: 1 });
 
-  await choice(page, "Change trip details").click();
+  await changeTripDetails(page);
   await search(page, "2700", "France");
   await expect(heading(page, "City options in France")).toBeFocused();
   await expect(page.getByText("None of these estimates fit your $2,700 budget.")).toBeVisible();
@@ -369,7 +373,7 @@ signedInTest("uses full names for country aliases and failed lists @country", as
     await search(page, "3000", alias);
     await expect(heading(page, `City options in ${name}`)).toBeFocused();
     await expect(page.getByRole("list", { name: "Destination estimates" }).getByRole("listitem")).toHaveCount(5);
-    await choice(page, "Change trip details").click();
+    await changeTripDetails(page);
   }
   await search(page, "3000", "Britain", "Fixture short list");
   await expect(page.locator("form").getByRole("alert")).toHaveText("We couldn't get five city estimates for the United Kingdom.");
@@ -382,7 +386,7 @@ if (process.env.ESTIMATE_PROVIDER === "anthropic") {
     for (const name of ["Britain", "Trinidad", "Macedonia"]) {
       await search(page, "3000", name);
       await expect(heading(page, "Your estimate")).toBeFocused();
-      await choice(page, "Change trip details").click();
+      await changeTripDetails(page);
     }
     expect(calls).toEqual(["/api/budget", "/api/budget", "/api/budget"]);
   });
@@ -455,7 +459,7 @@ for (const { input, title, choices } of [
       });
       await expect(heading(page, result)).toBeFocused();
       expect(calls).toHaveLength(index + 1);
-      await choice(page, "Change trip details").click();
+      await changeTripDetails(page);
     }
   });
 }
@@ -467,7 +471,7 @@ signedInTest("small countries and instructions in place names receive a single e
     await search(page, "3000", destination);
     await expect(heading(page, "Your estimate")).toBeFocused();
     await expect(heading(page, destination)).toBeVisible();
-    await choice(page, "Change trip details").click();
+    await changeTripDetails(page);
   }
   expect(calls).toEqual(["/api/budget", "/api/budget", "/api/budget"]);
 });
@@ -491,7 +495,7 @@ signedInTest("an invalid or timed-out country list has no cards and offers recov
       await page.getByLabel(originLabel).fill("Chicago");
       await choice(page, "Try again").click();
       await expect(heading(page, "City options in France")).toBeFocused();
-      await choice(page, "Change trip details").click();
+      await changeTripDetails(page);
     } else {
       await choice(page, "Enter a city").focus();
       await page.keyboard.press("Enter");
