@@ -176,9 +176,10 @@ _LIST_OUTPUT = (
     + " Return only the structured fields. No live prices or availability."
 )
 MIX = (
-    "Offer a mix of nearby and farther places when each can plausibly fit the budget after "
-    "pricing the whole group and stay. Only suggest journeys that leave useful time at the "
-    "destination."
+    "Only consider journeys that leave useful time at the destination. Include a "
+    "farther place only if the whole party's full trip fits the budget. If nearby and "
+    "farther trips both fit, include at least one of each within budget. Fill all "
+    "remaining slots with the cheapest feasible choices. Never add flights for variety."
 )
 LIST = Prompt(
     "anywhere-list-v4",

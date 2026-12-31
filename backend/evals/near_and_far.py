@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import json
 import os
+import sys
 from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
@@ -41,7 +42,7 @@ TRIPS = [
         end_date=START + timedelta(days=nights),
     )
     for city, adults, children, nights, budget in (
-        ("Chicago", 2, 0, 4, 3000),
+        ("Chicago", 2, 0, 4, 4500),
         ("New York", 2, 0, 10, 10000),
         ("Anchorage", 2, 0, 6, 4500),
         ("Houston", 1, 0, 3, 800),
@@ -61,6 +62,8 @@ def append(path: Path, **fields: object) -> None:
 class Comparison:
     def __init__(self, directory: Path, client: AsyncOpenAI | None = None) -> None:
         # Exclusive across worktrees for the same operator, even after interruption.
+        if directory.resolve() == (paid_directory().parent / "live").resolve():
+            raise ValueError("First comparison is protected")
         directory.mkdir(parents=True, mode=0o700)
         self.directory = directory
         self.client = client
@@ -148,6 +151,7 @@ class Comparison:
         return row
 
     async def run(self) -> None:
+        (self.directory / "started").touch(exist_ok=False)
         rows = []
         for index, trip in enumerate(t for t in TRIPS for _ in range(3)):
             pair = (CURRENT, LIST) if index % 2 == 0 else (LIST, CURRENT)
@@ -165,16 +169,22 @@ class Comparison:
             append(self.directory / "blind.jsonl", **row)
 
 
+def paid_directory() -> Path:
+    return Path.home() / ".khondi" / "T0043" / "live-v2"
+
+
 async def main(live: bool) -> None:
     root = Path.home() / ".khondi" / "T0043"
     if not live:
-        await Comparison(root / f"fake-{uuid4().hex}").run()
+        directory = root / f"fake-{uuid4().hex}"
+        await Comparison(directory).run()
+        sys.stdout.write(f"{directory}\n")
         return
     if not os.environ.get("OPENAI_API_KEY"):
         raise SystemExit("OPENAI_API_KEY required")
     async with make_openai_client() as client:
         prepare_openai_responses(client)
-        await Comparison(root / "live", client).run()
+        await Comparison(paid_directory(), client).run()
 
 
 if __name__ == "__main__":

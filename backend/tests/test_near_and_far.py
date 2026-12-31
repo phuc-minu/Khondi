@@ -22,9 +22,10 @@ def test_prompt_bytes_and_ceiling() -> None:
         "06ab0409298b9639afab28430112ef6f55c91e35a50c4cc2716a3e7fd11a6b47"
     )
     assert MIX in LIST.instructions and MIX == (
-        "Offer a mix of nearby and farther places when each can plausibly fit the budget "
-        "after pricing the whole group and stay. Only suggest journeys that leave useful "
-        "time at the destination."
+        "Only consider journeys that leave useful time at the destination. Include a "
+        "farther place only if the whole party's full trip fits the budget. If nearby and "
+        "farther trips both fit, include at least one of each within budget. Fill all "
+        "remaining slots with the cheapest feasible choices. Never add flights for variety."
     )
     trip = TRIPS[0].model_copy(update={"origin": chr(1) * 80, "budget_usd": 100000})
     encoded = json.dumps(
@@ -32,7 +33,8 @@ def test_prompt_bytes_and_ceiling() -> None:
         ensure_ascii=False,
         separators=(",", ":"),
     ).encode()
-    assert len(encoded) + 1024 == 3475
+    assert len(encoded) + 1024 == 3607
+    assert TRIPS[0].budget_usd == 4500
     assert MAXIMUM == 1210 and 72 * MAXIMUM <= CAP == 95480
 
 
