@@ -40,7 +40,7 @@ One line per task. Updated in the same commit as each handoff file. The PR label
 | [T0041](T0041-getting-there/) | Say clearly whether getting there is included (#169, epic #94) | merged; live run failed (9 of 10), fix approved | [#173](https://github.com/phuc-minu/Khondi/pull/173) (spec v1) | [#177](https://github.com/phuc-minu/Khondi/pull/177) | `08-fix-brief.md` |
 | [T0031](T0031-destination-options/) | Five destination options (epic #94, after T0030) | merged (re-run: budget-anchoring defect, follow-up needed) | #118 (spec v1) | [Draft PR](https://github.com/phuc-minu/Khondi/pulls?q=is%3Apr+head%3Acodex%2FT0031-destination-options) | `05-merge-record.md` |
 | [T0032](T0032-prompt-v4/) | Estimates must not anchor to the budget (prompt v4) (epic #94) | merged; live comparison: anchoring fixed, criterion 1 missed (19 of 20 valid) | #124 (spec v1) | #126, #157 | `09-live-comparison.md` |
-| [T0042](T0042-phrundi-name/) | Show the name Phrundi (#172) | needs-rework | #174 (spec v2) | [#178](https://github.com/phuc-minu/Khondi/pull/178) | `04-claude-review-r1.md` |
+| [T0042](T0042-phrundi-name/) | Show the name Phrundi (#172) | needs-claude-review | #174 (spec v2) | [#178](https://github.com/phuc-minu/Khondi/pull/178) | `05-codex-rework-r1.md` |
 | [T0034](T0034-azure-launch/) | Azure launch Bicep draft | merged | owner chat instructions (no spec PR) | #128, #141, #144 | `06-merge-record.md`, `10-merge-record.md` |
 | [T0035](T0035-affordable-first/) | Show affordable places first (epic #94) | merged | #143 (spec v1) | [#148](https://github.com/phuc-minu/Khondi/pull/148) | `08-merge-record.md` |
 | [T0038](T0038-country-polish/) | Country search polish (#153, epic #94) | merged | #156 (spec v1) | #160 | `05-merge-record.md` |
