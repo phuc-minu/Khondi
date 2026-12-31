@@ -78,10 +78,11 @@ for (const width of [320, 375, 768, 1280]) {
 
 configuredTest("Clerk sign-in and sign-up display the local logo and green primary action", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
-  await page.goto("/login");
-  await expect(page).toHaveTitle("Sign in — Phrundi");
   const main = page.getByRole("main");
-  for (const screen of ["Sign in", "Sign up"]) {
+  // Clerk mounts SignUpStart at create inside the combined SignIn flow.
+  for (const path of ["/login", "/login/create"]) {
+    await page.goto(path);
+    await expect(page).toHaveTitle("Sign in — Phrundi");
     await expect(main.getByLabel("Email address")).toBeVisible();
     const logo = main.locator('img[src="/phrundi.svg"]');
     await expect(logo).toHaveCount(1);
@@ -92,6 +93,6 @@ configuredTest("Clerk sign-in and sign-up display the local logo and green prima
     await expect(button).toHaveCSS("background-color", "rgb(15, 95, 92)");
     await expect(button).toHaveCSS("color", "rgb(255, 255, 255)");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-    if (screen === "Sign in") await main.getByRole("link", { name: "Sign up", exact: true }).click();
+    await expect(page).toHaveURL(path);
   }
 });
