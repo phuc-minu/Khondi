@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import unicodedata
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -8,7 +9,6 @@ from decimal import Decimal
 from math import ceil, floor
 from time import perf_counter
 from typing import Annotated
-from unicodedata import category
 from uuid import uuid4
 
 from anyio import CancelScope
@@ -103,7 +103,7 @@ def check_round_trip_exclusion(
 
     def sentence_key(text: str) -> str:
         text = " ".join(text.casefold().split())
-        while text and category(text[-1]).startswith("P"):
+        while text and unicodedata.category(text[-1]).startswith("P"):
             text = text[:-1].rstrip()
         return text
 
