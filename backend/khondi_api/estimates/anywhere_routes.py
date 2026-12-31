@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import unicodedata
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -39,7 +40,7 @@ from khondi_api.estimates.anywhere_provider import (
 from khondi_api.estimates.attempt import Attempt, EstimateError, record_attempt
 from khondi_api.estimates.claims import DetailClaim, report_time
 from khondi_api.estimates.limits import count_request, in_flight, reserve, settle
-from khondi_api.estimates.report_token import ReportState, sign_report, verify_report
+from khondi_api.estimates.report_token import ReportOption, ReportState, sign_report, verify_report
 from khondi_api.estimates.routes import EstimateRequest, parse_request, request_schema
 from khondi_api.estimates.schemas import (
     Category,
@@ -94,17 +95,47 @@ def check_list(listing: AnywhereList, trip: EstimateInput, country: str | None) 
         raise ValueError("list validation failed")
 
 
+def check_round_trip_exclusion(
+    detail: ProviderOption, trip: EstimateInput, option: ReportOption
+) -> None:
+    if not (option.amounts.flights or option.amounts.local_transport):
+        return
+
+    def sentence_key(text: str) -> str:
+        text = " ".join(text.casefold().split())
+        while text and unicodedata.category(text[-1]).startswith("P"):
+            text = text[:-1].rstrip()
+        return text
+
+    exclusions = {
+        sentence_key(f"Travel from {origin.strip()} to {destination.strip()} and return")
+        for origin in (trip.origin, trip.origin.partition(",")[0])
+        for destination in (option.destination, option.destination.partition(",")[0])
+    }
+    count = sum(sentence_key(entry) in exclusions for entry in detail.not_included)
+    if count:
+        logger.info(
+            "anywhere.detail_refused", extra={"reason": "round_trip_excluded", "count": count}
+        )
+        raise ValueError("round trip excluded")
+
+
 def write_detail_basis(detail: BudgetOption, trip: EstimateInput) -> None:
     people = trip.adults + trip.children
     travellers = f"{people} {'traveller' if people == 1 else 'travellers'}"
     nights = (trip.end_date - trip.start_date).days
     stay = f"{nights} {'night' if nights == 1 else 'nights'}"
+    has_airfare = any(line.category == "Flights" and line.amount_cents for line in detail.lines)
     basis: dict[Category, str] = {
         "Flights": f"Estimated round-trip airfare for {travellers}.",
         "Lodging": f"Estimated lodging for {travellers} for {stay}.",
         "Food": f"Estimated meals for {travellers} across the trip.",
-        "Local transport": "Estimated ground travel for the trip, including any travel to and "
-        "from the destination by road or rail.",
+        "Local transport": (
+            "Estimated ground transport for the trip, such as transfers and local travel."
+            if has_airfare
+            else "Estimated ground transport for getting there and back by road or rail, "
+            "and getting around during the trip."
+        ),
         "Activities": "Estimated activities for the group.",
         "Other": "Estimated additional trip expenses.",
     }
@@ -345,6 +376,7 @@ async def create_detail(
 
         def accept(detail: ProviderOption) -> BudgetOption:
             option.check_detail(detail)
+            check_round_trip_exclusion(detail, state.trip, option)
             estimate = budget_option(detail, state.trip.budget_usd * 100, now)
             write_detail_basis(estimate, state.trip)
             return estimate
