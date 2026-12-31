@@ -55,6 +55,17 @@ class CategoryAmounts(BaseModel):
         )
 
 
+class DetailRefusal(ValueError):
+    def __init__(
+        self,
+        reason: Literal["destination_changed", "amounts_changed", "round_trip_excluded"],
+        count: int = 1,
+    ) -> None:
+        super().__init__(reason)
+        self.reason = reason
+        self.count = count
+
+
 class AnywherePrice(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -64,9 +75,9 @@ class AnywherePrice(BaseModel):
     def check_detail(self, detail: ProviderOption) -> None:
         # ProviderOption already validates the category set and item sums.
         if destination_key(detail.destination) != destination_key(self.destination):
-            raise ValueError("detail destination changed")
+            raise DetailRefusal("destination_changed")
         if CategoryAmounts.from_detail(detail) != self.amounts:
-            raise ValueError("detail amounts changed")
+            raise DetailRefusal("amounts_changed")
 
 
 class AnywhereOption(AnywherePrice):

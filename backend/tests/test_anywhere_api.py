@@ -664,7 +664,7 @@ def test_luna_reserves_each_of_twelve_attempts(
             assert await connection.fetchval(reservation_amount) == 1210
             output = json.dumps({"options": refused if len(calls) == 1 else compact})
         else:
-            assert fmt["name"] == "anywhere-detail-v3" and body["max_output_tokens"] == 2000
+            assert fmt["name"] == "anywhere-detail-v4" and body["max_output_tokens"] == 2000
             assert data["trip"]["origin"] == origin and "budget_usd" not in data["trip"]
             detail_countries.append(data.get("country"))
             assert await connection.fetchval(reservation_amount) == 1460
@@ -765,7 +765,7 @@ def test_luna_reserves_each_of_twelve_attempts(
             await connection.close()
 
     asyncio.run(run())
-    assert calls == [list_version] * 2 + ["anywhere-detail-v3"] * 10
+    assert calls == [list_version] * 2 + ["anywhere-detail-v4"] * 10
     assert detail_countries == [destination or None] * 10
     assert value(database, "SELECT sum(attempts) FROM anywhere_claim") == 10
     assert value(database, "SELECT count(*) FROM estimate_reservation") == 0
@@ -781,8 +781,8 @@ def test_luna_reserves_each_of_twelve_attempts(
     ]
     assert [row["prompt_version"] for row in summaries] == [
         list_version,
-        *(["anywhere-detail-v3"] if destination else []),
-        *(["anywhere-detail-v3"] * 10),
+        *(["anywhere-detail-v4"] if destination else []),
+        *(["anywhere-detail-v4"] * 10),
     ]
     for row in summaries:
         succeeded = row["outcome"] == "ok"
