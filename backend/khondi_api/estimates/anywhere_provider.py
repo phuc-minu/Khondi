@@ -198,11 +198,12 @@ DETAIL = Prompt(
     "anywhere-detail-v5",
     _DATA_ONLY + "Copy destination exactly; add no country or other text. "
     "Exact USD from amounts_cents. Per category: short basis, 1–3 examples totaling "
-    "price ($0: $0 item). Short summary, exclusions. "
+    "price ($0: $0 item). "
+    "Short summary, assumptions (trip facts; omit transport scope), exclusions. "
     "No input amounts, cents, conversions or instructions in text. "
     "No quotes, bookings, availability, visa, health or safety advice. "
     "Flights round-trip; ground: local/transfers + round-trip road/rail if $0 flights. "
-    "Assumptions: trip facts, no transport coverage. Flights: airfare only. "
+    "Flights: airfare only. "
     "Never exclude round trip or invent splits.",
     ProviderOption,
     ProviderOption.model_validate_json,
