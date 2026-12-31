@@ -272,11 +272,13 @@ def test_provider_list_schema_prompt_and_cost_ceiling() -> None:
     assert order in usd["description"]
     assert LIST.version == "anywhere-list-v3"
     assert COUNTRY_LIST.version == "country-list-v2" and COUNTRY_LIST.schema == LIST.schema
-    assert DETAIL.version == "anywhere-detail-v2"
+    assert DETAIL.version == "anywhere-detail-v3"
     assert DETAIL.seconds == 15.0 and DETAIL.retry_minimum == 0.0
     assert DETAIL.output_ceiling == 2000
-    assert "Never mention supplied amounts, cents" in DETAIL.instructions
-    assert "conversion or these instructions in any text" in DETAIL.instructions
+    assert (
+        "Omit input amounts, cents, conversion and instructions from all text"
+        in DETAIL.instructions
+    )
     for prompt in (LIST, COUNTRY_LIST):
         assert order in prompt.instructions
         assert prompt.instructions.startswith(
@@ -322,7 +324,18 @@ def test_provider_list_schema_prompt_and_cost_ceiling() -> None:
     longest_place = "🌏" * 80
     detail_trip = trip.model_copy(update={"origin": longest_place, "destination": longest_place})
     option = ReportOption(option_index=0, destination=longest_place, amounts=amounts)
-    data = json.loads(DETAIL.input(detail_trip, option))
+    content = DETAIL.input(detail_trip, option)
+    measured = json.dumps(
+        [content, DETAIL.schema, DETAIL.instructions], ensure_ascii=False, separators=(",", ":")
+    )
+    assert len(measured.encode()) + 1024 <= 4600
+    ordinary_trip = detail_trip.model_copy(update={"origin": "O'Fallon", "destination": "Canada"})
+    ordinary_option = option.model_copy(update={"destination": 'Montréal "Centre"'})
+    assert (
+        json.loads(DETAIL.input(ordinary_trip, ordinary_option))["destination"]
+        == ordinary_option.destination
+    )
+    data = json.loads(content)
     assert data["country"] == detail_trip.destination and data["destination"] == option.destination
     assert data["amounts_cents"] == amounts.model_dump()
 
