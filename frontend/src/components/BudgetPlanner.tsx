@@ -242,7 +242,7 @@ export function BudgetPlanner({ useAnywhere }: { useAnywhere: boolean }): React.
                   }} />
               );
             })}
-            <p>Khondi sends your trip details to an AI provider to generate your estimate.</p>
+            <p>Phrundi sends your trip details to an AI provider to generate your estimate.</p>
             <div className={shared.actions}>
               <button type="submit" className={`${buttons.button} ${buttons.primary}`}>
                 {pending ? "Getting your estimate…" : "Get my estimate"}

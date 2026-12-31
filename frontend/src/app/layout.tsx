@@ -5,9 +5,9 @@ import { SiteHeader } from "../components/SiteHeader";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Khondi", template: "%s — Khondi" },
+  title: { default: "Phrundi", template: "%s — Phrundi" },
   description: "Plan the right trip for your budget.",
-  icons: { icon: { url: "/khondi.svg", type: "image/svg+xml" } },
+  icons: { icon: { url: "/phrundi.svg", type: "image/svg+xml" } },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }): React.ReactElement {
