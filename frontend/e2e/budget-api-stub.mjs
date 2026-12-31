@@ -59,7 +59,8 @@ createServer(async (request, response) => {
   }
   const chunks = [];
   for await (const chunk of request) chunks.push(chunk);
-  const { origin, destination, budget_usd, report_token, option_index } = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  const { origin, destination, budget_usd, adults, children, start_date, end_date, report_token, option_index } =
+    JSON.parse(Buffer.concat(chunks).toString("utf8"));
   if (typeof origin === "string") calls.set(origin, (calls.get(origin) ?? 0) + 1);
   if (!/^Bearer \S+$/.test(request.headers.authorization ?? "")) {
     const denied = errors.find(({ body }) => body.code === "unauthenticated");
@@ -67,14 +68,13 @@ createServer(async (request, response) => {
     return;
   }
   if (detail) {
-    const [budget, id] = (report_token ?? "").split(".");
-    const fixtureIndex = id?.split("_")[1];
-    const option = (fixtureIndex === undefined ? estimates.options : countryOptions[Number(fixtureIndex)])?.at(option_index);
-    if (!option || !/^\d+\.[\w-]+$/.test(report_token ?? "")) {
+    const [budget, , fixtureIndex, people, nights] = (report_token ?? "").split(/[._]/);
+    const option = (countryOptions[Number(fixtureIndex)] ?? estimates.options).at(option_index);
+    if (!option || !/^\d+\.[\w-]+_-?\d+_\d+_\d+$/.test(report_token ?? "")) {
       send(410, { code: "report_invalid", message: "This report is unavailable." });
       return;
     }
-    send(200, compare(option, Number(budget) * 100));
+    send(200, compare(anywhereOption(option, Number(people), Number(nights)), Number(budget) * 100));
     return;
   }
   const match = cases.get(origin);
@@ -92,8 +92,11 @@ createServer(async (request, response) => {
       return;
     }
     const report_id = randomUUID();
+    const people = adults + children;
+    const nights = (Date.parse(end_date) - Date.parse(start_date)) / 86_400_000;
     const options = (countryOptions[countryIndex] ?? estimates.options).map((option, option_index) => {
-      const { destination, total_cents, difference_cents, status, label } = compare(option, budget_cents);
+      const { destination, total_cents, difference_cents, status, label } =
+        compare(anywhereOption(option, people, nights), budget_cents);
       const reason = countryIndex === -1 ? reasons[option_index] : `Explore ${destination}.`;
       return { option_index, destination, reason, total_cents, difference_cents, status, label };
     }).sort(byBudget);
@@ -102,7 +105,7 @@ createServer(async (request, response) => {
     if (origin === "Fixture malformed list") options[0].reason = 42;
     send(200, {
       version: "anywhere-v1", currency: "USD", report_id, budget_cents, options,
-      report_token: `${budget_usd}.${report_id}${countryIndex === -1 ? "" : `_${countryIndex}`}`,
+      report_token: `${budget_usd}.${report_id}_${countryIndex}_${people}_${nights}`,
       expires_at: new Date(Date.now() + 30 * 60_000).toISOString(),
     });
     return;
@@ -111,6 +114,30 @@ createServer(async (request, response) => {
   const options = report.options.map((option) => compare({ ...option, destination: destination ?? option.destination }, budget_cents)).sort(byBudget);
   send(200, { ...report, budget_cents, options });
 }).listen(4304, "::1");
+
+function anywhereOption(option, people, nights) {
+  const travellers = `${people} ${people === 1 ? "traveller" : "travellers"}`;
+  const stay = `${nights} ${nights === 1 ? "night" : "nights"}`;
+  const lines = option.lines.map((line) => {
+    const { category } = line;
+    const essential = category === "Lodging" || category === "Food";
+    const amount_cents = Math.round(line.amount_cents * (essential ? people * nights / 6 : people / 2));
+    const basis = {
+      Flights: amount_cents ? `Estimated round-trip airfare for ${travellers}.` : "No airfare assumed.",
+      Lodging: `Estimated lodging for ${travellers} for ${stay}.`,
+      Food: `Estimated meals for ${travellers} across the trip.`,
+      "Local transport": amount_cents
+        ? "Estimated ground travel for the trip, including any travel to and from the destination by road or rail."
+        : "No ground transport costs assumed.",
+      Activities: amount_cents ? "Estimated activities for the group." : "No paid activities assumed.",
+      Other: amount_cents ? "Estimated additional trip expenses." : "No other expenses assumed.",
+    }[category];
+    return { category, amount_cents, basis, explanation: "The fixture uses an illustrative allowance for this category.",
+      breakdown: [{ label: category, amount_cents }] };
+  });
+  return { ...option, lines, total_cents: lines.reduce((total, line) => total + line.amount_cents, 0),
+    assumptions: ["Illustrative rates scaled for the group and stay."] };
+}
 
 function usd(cents) {
   return (cents / 100).toLocaleString("en-US", {

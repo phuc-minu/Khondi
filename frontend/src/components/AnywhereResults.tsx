@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useReducer, useRef } from "react";
-import { anywhereDetailAnswer, isMoneyReason, type AnywhereCard, type AnywhereReport } from "../lib/anywhere";
+import { allOverBudgetMessage, anywhereDetailAnswer, isMoneyReason, type AnywhereCard, type AnywhereReport } from "../lib/anywhere";
 import { updateDetails, type DetailResult } from "../lib/anywhere-details";
 import { destinationKey, failureMessage, incomplete, unavailable, type BudgetError } from "../lib/budget-estimate";
 import { formatUsdCents } from "../lib/money";
@@ -36,6 +36,7 @@ export function AnywhereResults({ report, country, onChangeTrip, onSessionExpire
   const card = report.options.find(({ option_index }) => option_index === selected);
   const current = selected === undefined ? undefined : results[selected];
   const detail = current?.kind === "loaded" ? current.estimate : undefined;
+  const notice = allOverBudgetMessage(report);
 
   useEffect(() => {
     const active = requests.current;
@@ -103,6 +104,7 @@ export function AnywhereResults({ report, country, onChangeTrip, onSessionExpire
       <h2 ref={listHeading} tabIndex={-1}>{country ? `City options in ${country}` : "Your destination options"}</h2>
       <p>Your budget is {formatUsdCents(report.budget_cents)}.</p>
       <p role="note" className={styles.travelNote}>{report.options[0].label} {officialSources}</p>
+      {notice && <p>{notice}</p>}
       <ul className={styles.options} role="list" aria-label="Destination estimates">
         {report.options.map((entry) => {
           const index = entry.option_index;

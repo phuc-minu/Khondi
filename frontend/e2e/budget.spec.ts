@@ -17,6 +17,11 @@ const destination = "Tokyo, Japan";
 const budgetLabel = "Your total budget (USD)";
 const destinationHint = "Enter a city for one estimate or a country for five city ideas. Leave blank for five ideas anywhere.";
 
+// The API category stays "Local transport"; the page must show "Ground transport".
+function displayedCategory(category: string): string {
+  return category === "Local transport" ? "Ground transport" : category;
+}
+
 function dateIn(days: number): string {
   const date = new Date();
   date.setUTCDate(date.getUTCDate() + days);
@@ -153,7 +158,8 @@ signedInTest("estimates below, at and above budget and retains the trip when edi
     const table = page.getByRole("table", { name: "Estimated trip costs" });
     await expect(table.locator("tbody tr:visible")).toHaveCount(6);
     for (const line of estimate.lines) {
-      await expect(table.getByRole("row", { name: new RegExp(line.category) })).toContainText(line.basis);
+      const row = table.getByRole("row", { name: new RegExp(`^${displayedCategory(line.category)}`) });
+      await expect(row).toContainText(line.basis);
     }
     await expect(table.getByRole("row", { name: /Estimated trip total/ })).toContainText("$3,000");
     await expect(table.getByText(estimate.label)).toBeVisible();
@@ -201,6 +207,7 @@ signedInTest("opens five destination ideas and returns to the same trip without 
     await expect(cards.first()).toContainText("Under budget by $200");
     await expect(cards.nth(2)).toContainText("On budget");
     await expect(cards.nth(3)).toContainText("Over budget by $50");
+    await expect(page.getByText(/^None of these estimates fit/)).toHaveCount(0);
     await checkLayout(page);
 
     const selected = affordableOrder[0];
@@ -237,7 +244,11 @@ signedInTest("shows large overages and opens a card whose money reason is hidden
   await fillTrip(page, "SFO", "100", "Anywhere");
   await submit(page);
   await expect(page.getByRole("heading", { name: "Your destination options" })).toBeFocused();
-  const cards = page.getByRole("list", { name: "Destination estimates" }).getByRole("listitem");
+  const list = page.getByRole("list", { name: "Destination estimates" });
+  const notice = page.getByText("None of these estimates fit your $100 budget.", { exact: true });
+  await expect(notice).toBeVisible();
+  await expect(notice.or(list).first()).toHaveText("None of these estimates fit your $100 budget.");
+  const cards = list.getByRole("listitem");
   await expect(cards).toHaveCount(5);
   for (const [index, option] of affordableOrder.entries()) {
     const card = cards.nth(index);
@@ -259,6 +270,10 @@ signedInTest("shows large overages and opens a card whose money reason is hidden
     await expect(page.getByRole("heading", { name: selected.destination })).toBeFocused();
     await expect(page.getByText("The estimated total is $2,700 over your $100 budget.", { exact: true })).toBeVisible();
     await expect(page.getByRole("row", { name: /Estimated trip total/ })).toContainText("$2,800");
+    await expect(page.getByRole("row", { name: /^Lodging/ })).toContainText("Estimated lodging for 2 travellers for 3 nights.");
+    const ground = page.getByRole("row", { name: /^Ground transport/ });
+    await expect(ground).toContainText("Estimated ground travel for the trip, including any travel to and from the destination by road or rail.");
+    await expect(ground.getByRole("button", { name: "Breakdown for Ground transport" })).toBeVisible();
     await checkLayout(page);
     await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name: "Back to destination options" })).toBeFocused();
@@ -317,7 +332,8 @@ signedInTest("keeps keyboard, focus and axe behavior usable through validation, 
   await expect(page.getByRole("heading", { name: "Your estimate" })).toBeFocused();
   await checkLayout(page);
   for (const line of estimate.lines) {
-    const disclosure = page.getByRole("button", { name: `Breakdown for ${line.category}` });
+    const category = displayedCategory(line.category);
+    const disclosure = page.getByRole("button", { name: `Breakdown for ${category}` });
     await tabTo(page, disclosure);
     await expect(disclosure).toHaveAttribute("aria-expanded", "false");
     await expect(page.getByText(line.explanation, { exact: true })).toBeHidden();

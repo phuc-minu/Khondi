@@ -1,20 +1,28 @@
 import json
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from decimal import Decimal
 from functools import cached_property
 from typing import Annotated
 
 from openai import AsyncOpenAI
 from pydantic import BaseModel, ConfigDict, Field
 
-from khondi_api.estimates.anywhere import AnywhereList, AnywhereOption, CategoryAmounts
+from khondi_api.estimates.anywhere import (
+    AnywhereList,
+    AnywhereOption,
+    CategoryAmounts,
+    matches_origin,
+)
 from khondi_api.estimates.attempt import EstimateError
 from khondi_api.estimates.fixture import FixtureEstimateProvider
 from khondi_api.estimates.openai import StructuredRequest, complete_json
 from khondi_api.estimates.report_token import ReportOption
 from khondi_api.estimates.schemas import (
     EstimateInput,
+    ProviderBreakdownItem,
     ProviderFailure,
+    ProviderLine,
     ProviderOption,
     ProviderUsage,
 )
@@ -131,14 +139,18 @@ class Prompt[T: BaseModel]:
 
 
 _LIST_OUTPUT = (
-    "Use budget to choose destinations, never as a price target. Prefer places near or below it "
-    "and choose the cheapest feasible places when needed. For each place give the place name, six "
-    "independently estimated whole-dollar USD amounts for the whole party, and a reason in about "
-    "12 words or fewer. " + _USD_ORDER + " Return only the structured fields. "
-    "No live prices or availability."
+    "Exclude the origin city, including the city served by an origin airport. Prefer places near "
+    "or under budget, otherwise the cheapest feasible. Price each independently at normal costs "
+    "even if all five are far over budget. Include paid lodging for the whole group every night "
+    "and meals for everyone, including children. Count "
+    "round-trip road or rail fares, fuel, tolls and parking under Local transport. Use $0 Flights "
+    "if nobody flies. Give the place name, six whole-dollar USD amounts for the whole party, and "
+    "a reason in at most 12 words about the place itself, without price, budget or practicality. "
+    + _USD_ORDER
+    + " Return only the structured fields. No live prices or availability."
 )
 LIST = Prompt(
-    "anywhere-list-v2",
+    "anywhere-list-v3",
     _DATA_ONLY
     + "Choose five distinct feasible places for the dates and party from the U.S. origin. "
     + _LIST_OUTPUT,
@@ -150,24 +162,34 @@ LIST = Prompt(
 )
 COUNTRY_LIST = replace(
     LIST,
-    version="country-list-v1",
+    version="country-list-v2",
     instructions=_DATA_ONLY
     + "Choose five distinct real cities in the country given by destination. Each city must "
     "be a feasible base for the dates and party from the U.S. origin. Exclude neighbourhoods, "
     "regions, places outside the country, and the country's own name. " + _LIST_OUTPUT,
 )
 DETAIL = Prompt(
-    "anywhere-detail-v1",
-    _DATA_ONLY + "Explain this trip to the specified destination. Copy the destination and use the "
-    "six provided amounts without changing them. The amounts are in cents. Output USD decimal "
-    "amounts. Include a brief basis and explanation and 1–3 illustrative items per category that "
-    "sum to the amount to the cent. For zero, include a zero-cost item. Add a short summary, "
-    "assumptions and exclusions. No quotes, bookings, availability, visa, health or safety advice.",
+    "anywhere-detail-v2",
+    _DATA_ONLY + "Copy the destination. Convert the six amounts_cents to exact USD decimals and "
+    "preserve each price. Explain the trip with a brief basis and 1–3 illustrative items per "
+    "category that sum exactly to its price, including a zero-cost item for each zero. Add a "
+    "short summary, assumptions and exclusions. Never mention supplied amounts, cents, "
+    "conversion or these instructions in any text. No quotes, bookings, availability, visa, "
+    "health or safety advice.",
     ProviderOption,
     ProviderOption.model_validate_json,
     2000,
     15.0,
     0.0,
+)
+
+
+_FIXTURE_REASONS = (
+    "Live music, Creole cooking and historic streets.",
+    "Old Montréal and neighbourhood markets.",
+    "Murals, museums and busy public squares.",
+    "Markets and museums in the Central Valley.",
+    "Historic trams and riverside walks.",
 )
 
 
@@ -178,8 +200,24 @@ async def fixture_list(trip: EstimateInput) -> Result[AnywhereList]:
     if len(result.estimate.options) != 5:
         return ProviderFailure(kind="invalid_output", usage=result.usage)
     listing = AnywhereList.from_estimate(result.estimate)
-    for option in listing.options:
-        option.reason = " ".join(option.reason.split()[:12])
+    people = trip.adults + trip.children
+    nights = (trip.end_date - trip.start_date).days
+    for option, reason in zip(listing.options, _FIXTURE_REASONS, strict=True):
+        option.reason = reason
+        if matches_origin(trip.origin, option.destination):
+            option.destination = "Boston, Massachusetts"
+            option.reason = "Waterfront walks and historic neighbourhoods."
+        # The recorded sample prices two people over three nights.
+        amounts = option.amounts
+        option.amounts = amounts.model_copy(
+            update={
+                "flights": amounts.flights * people // 2,
+                "lodging": amounts.lodging * people * nights // 6,
+                "food": amounts.food * people * nights // 6,
+                "local_transport": amounts.local_transport * people // 2,
+                "activities": amounts.activities * people // 2,
+            }
+        )
     return listing, result.usage
 
 
@@ -187,4 +225,24 @@ async def fixture_detail(trip: EstimateInput, option: ReportOption) -> Result[Pr
     result = await FixtureEstimateProvider().estimate(trip)
     if isinstance(result, ProviderFailure):
         return result
-    return result.estimate.options[option.option_index], result.usage
+    sample = result.estimate.options[0]
+    amounts: dict[str, int] = option.amounts.model_dump()
+    lines = []
+    for line in sample.lines:
+        amount = Decimal(amounts[line.category]) / 100
+        lines.append(
+            ProviderLine(
+                category=line.category,
+                amount_usd=amount,
+                basis="Illustrative trip allowance.",
+                explanation="The fixture uses an illustrative allowance for this category.",
+                breakdown=[ProviderBreakdownItem(label=line.category, amount_usd=amount)],
+            )
+        )
+    return ProviderOption(
+        destination=option.destination,
+        summary="Illustrative fixture estimate.",
+        lines=lines,
+        assumptions=["Illustrative rates scaled for the group and stay."],
+        not_included=sample.not_included,
+    ), result.usage

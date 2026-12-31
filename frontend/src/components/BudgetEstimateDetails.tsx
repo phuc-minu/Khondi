@@ -21,14 +21,15 @@ export function EstimateDetails({ estimate }: { estimate: BudgetOption }) {
           {estimate.lines.map((line, index) => {
             const id = `budget-breakdown-${index}`;
             const open = Boolean(expanded[line.category]);
+            const category = line.category === "Local transport" ? "Ground transport" : line.category;
             return (
               <Fragment key={line.category}>
                 <tr>
-                  <th scope="row">{line.category}</th>
+                  <th scope="row">{category}</th>
                   <td>{formatUsdCents(line.amount_cents)}</td>
                   <td>
                     {line.basis}
-                    <button type="button" className={styles.disclosure} aria-label={`Breakdown for ${line.category}`}
+                    <button type="button" className={styles.disclosure} aria-label={`Breakdown for ${category}`}
                       aria-controls={id} aria-expanded={open}
                       onClick={() => setExpanded({ ...expanded, [line.category]: !open })}>
                       Breakdown

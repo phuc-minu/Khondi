@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { budgetMatch, budgetOption, cents, costLabel, destinationKey, incomplete, place, timestamp, upstreamError } from "./budget-estimate";
+import { formatUsdCents } from "./money";
 
 export const reportTokenLimit = 16 * 1024;
 const reportToken = z.string().max(reportTokenLimit);
@@ -37,6 +38,12 @@ const detailErrors = z.strictObject({
 export type AnywhereReport = z.infer<typeof anywhereReport>;
 export type AnywhereCard = z.infer<typeof card>;
 export type DetailError = z.infer<typeof detailErrors>;
+
+export function allOverBudgetMessage({ options, budget_cents }: AnywhereReport): string | undefined {
+  if (options.every(({ status }) => status === "over")) {
+    return `None of these estimates fit your ${formatUsdCents(budget_cents)} budget.`;
+  }
+}
 
 export function isMoneyReason(reason: string): boolean {
   return /\$|\b(?:budget|prices?|priced|costs?|cheap|cheaper|cheapest|affordable|inexpensive|expensive|usd)\b/i.test(reason);

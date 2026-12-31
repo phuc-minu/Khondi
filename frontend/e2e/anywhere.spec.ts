@@ -24,12 +24,12 @@ function back(page: Page) {
   return choice(page, "Back to destination options").click();
 }
 
-async function search(page: Page, budget = "3000", destination = "", origin = "Chicago") {
+async function search(page: Page, budget = "3000", destination = "", origin = "Chicago", nights = 3) {
   const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
   await page.getByLabel(originLabel).fill(origin);
   await page.getByLabel("Destination").fill(destination);
   await page.getByLabel("Start date").fill(day(2));
-  await page.getByLabel("End date").fill(day(5));
+  await page.getByLabel("End date").fill(day(2 + nights));
   await page.getByLabel("Your total budget (USD)").fill(budget);
   await choice(page, "Get my estimate").click();
 }
@@ -260,6 +260,30 @@ signedInTest("a named search continues to use the existing estimate endpoint and
   expect(calls).toEqual(["/api/budget"]);
 });
 
+signedInTest("an incomplete blank list keeps the trip and can be retried @anywhere", async ({ page }) => {
+  await page.goto("/budget");
+  await page.route(listPath, (route) => route.fulfill({
+    status: 502, json: { code: "estimate_incomplete", message: "An estimate could not be completed." },
+  }), { times: 1 });
+  await page.getByLabel("Adults").fill("1");
+  await search(page, "100", "", "Detroit", 1);
+  const alert = page.locator("form").getByRole("alert");
+  await expect(alert).toHaveText("We couldn't complete this estimate.");
+  await expect(alert).toBeFocused();
+  await expect(page.getByRole("list", { name: "Destination estimates" })).toHaveCount(0);
+  await expect(page.getByText(/^None of these estimates fit/)).toHaveCount(0);
+  await expect(page.getByLabel(originLabel)).toHaveValue("Detroit");
+  await expect(page.getByLabel("Destination")).toHaveValue("");
+  await expect(page.getByLabel("Adults")).toHaveValue("1");
+  await expect(page.getByLabel("Your total budget (USD)")).toHaveValue("100");
+  await choice(page, "Try again").click();
+  await expect(heading(page, "Your destination options")).toBeFocused();
+  await expect(page.getByRole("list", { name: "Destination estimates" }).getByRole("listitem")).toHaveCount(5);
+  await choice(page, first).click();
+  await expect(heading(page, first)).toBeFocused();
+  await expect(page.getByRole("row", { name: /^Lodging/ })).toContainText("Estimated lodging for 1 traveller for 1 night.");
+});
+
 async function countryLayout(page: Page, state?: string) {
   const checkLayout = async () => {
     await layout(page);
@@ -320,6 +344,7 @@ signedInTest("shows five priced French cities and opens their matching breakdown
   await choice(page, "Change trip details").click();
   await search(page, "2700", "France");
   await expect(heading(page, "City options in France")).toBeFocused();
+  await expect(page.getByText("None of these estimates fit your $2,700 budget.")).toBeVisible();
   await expect(cards).toHaveCount(5);
   for (const [index, city] of cities.entries()) {
     await expect(cards.nth(index).getByRole("button", { name: city })).toBeVisible();
@@ -446,6 +471,9 @@ signedInTest("an invalid or timed-out country list has no cards and offers recov
     await expect(alert).toBeFocused();
     await expect(alert).toHaveText("We couldn't get five city estimates for France.");
     await expect(page.getByRole("list", { name: "Destination estimates" })).toHaveCount(0);
+    await expect(page.getByLabel(originLabel)).toHaveValue(origin);
+    await expect(destination).toHaveValue("France");
+    await expect(page.getByLabel("Your total budget (USD)")).toHaveValue("3000");
     await expect(choice(page, "Try again")).toBeVisible();
     if (origin === "Fixture short list") {
       await countryLayout(page, "failure");
