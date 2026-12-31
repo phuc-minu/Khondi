@@ -7,7 +7,7 @@ test("account routes fail closed without a session cookie in the site shell @key
     await expect(page).toHaveURL(path);
     await expect(page.getByRole("banner")).toBeVisible();
     await expect(page.getByRole("main").getByRole("heading")).toHaveText("Sign-in is not configured");
-    await expect(page.getByRole("contentinfo")).toContainText("Khondi uses cookies only to keep you signed in. No analytics.");
+    await expect(page.getByRole("contentinfo")).toContainText("Phrundi uses cookies only to keep you signed in. No analytics.");
   }
 });
 

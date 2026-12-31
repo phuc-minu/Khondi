@@ -1,4 +1,5 @@
 import { ClerkProvider } from "@clerk/nextjs";
+import { clerkAppearance } from "../../lib/clerk-appearance";
 import type { Metadata } from "next";
 import { BudgetPlanner } from "../../components/BudgetPlanner";
 
@@ -11,6 +12,7 @@ export default function BudgetPage(): React.ReactElement {
   return (
     <ClerkProvider
       publishableKey={process.env.CLERK_PUBLISHABLE_KEY}
+      appearance={clerkAppearance}
       signInUrl="/login"
       afterSignOutUrl="/login"
       {...clientOptions}

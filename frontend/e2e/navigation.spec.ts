@@ -4,12 +4,12 @@ import { signedInTest as test } from "./clerk-fixtures";
 const headings: Readonly<Record<string, string>> = {
   "/home": "Plan the right trip for your budget",
   "/budget": "Get an AI trip estimate",
-  "/about": "About Khondi",
+  "/about": "About Phrundi",
   "/trips/new-orleans-example": "New Orleans for $3,000",
   "/plan": "Start planning",
 };
 
-const footerSentence = "Khondi uses cookies only to keep you signed in. No analytics.";
+const footerSentence = "Phrundi uses cookies only to keep you signed in. No analytics.";
 const approvedDisclaimers: Readonly<Record<string, string>> = {
   "/home": "We don't show prices as live or places as verified unless they are.",
 };
@@ -19,6 +19,14 @@ test("Home and public pages keep distinct titles, one h1, and the approved claim
   for (const [path, heading] of Object.entries(headings)) {
     expect((await page.goto(path))?.status()).toBe(200);
     titles.add(await page.title());
+    if (path === "/budget") {
+      await expect(page).toHaveTitle("Get an AI trip estimate — Phrundi");
+      await expect(page.getByText("Phrundi sends your trip details to an AI provider to generate your estimate.", { exact: true })).toBeVisible();
+    }
+    await expect(page).toHaveTitle(/Phrundi/);
+    await expect(page.locator("body")).not.toContainText(/Khondi/i, { useInnerText: true });
+    expect(await page.locator('meta[name="description"]').getAttribute("content")).not.toMatch(/Khondi/i);
+    expect(await page.locator("body").ariaSnapshot()).not.toMatch(/Khondi/i);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText([heading]);
     await expect(page.getByRole("contentinfo").getByText(footerSentence, { exact: true })).toBeVisible();
 
@@ -58,4 +66,10 @@ test("every Home and public link reaches its page and any named anchor", async (
     }
     await expect(page.getByRole("heading", { level: 1 })).toHaveText([heading]);
   }
+});
+
+test("the Phrundi brand link opens Home", async ({ page }) => {
+  await page.goto("/about");
+  await page.getByRole("banner").getByRole("link", { name: "Phrundi Your budget, your trip", exact: true }).click();
+  await expect(page).toHaveURL("/home");
 });

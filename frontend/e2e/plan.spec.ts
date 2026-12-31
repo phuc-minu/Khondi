@@ -21,7 +21,7 @@ test("shows focused, linked field errors and passes axe in both form states", as
   await page.setViewportSize({ width: 320, height: 640 });
   const response = await page.goto("/plan");
   expect(response?.status()).toBe(200);
-  await expect(page).toHaveTitle("Start planning — Khondi");
+  await expect(page).toHaveTitle("Start planning — Phrundi");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Start planning");
   await expectNoOverflow(page);
   await expectAccessible(page);
