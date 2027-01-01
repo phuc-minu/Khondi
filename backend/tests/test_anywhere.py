@@ -274,8 +274,8 @@ def test_provider_list_schema_prompt_and_cost_ceiling() -> None:
     assert usd["items"] == {"type": "integer", "minimum": 0, "maximum": 1_000_000}
     order = ", ".join(LIST_CATEGORIES)
     assert order in usd["description"]
-    assert LIST.version == "anywhere-list-v3"
-    assert COUNTRY_LIST.version == "country-list-v2" and COUNTRY_LIST.schema == LIST.schema
+    assert LIST.version == "anywhere-list-v4"
+    assert COUNTRY_LIST.version == "country-list-v3" and COUNTRY_LIST.schema == LIST.schema
     assert DETAIL.version == "anywhere-detail-v5"
     assert "Copy destination exactly; add no country or other text" in DETAIL.instructions
     assert "local-only" not in DETAIL.instructions.casefold()

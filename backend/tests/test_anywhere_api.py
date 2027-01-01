@@ -542,7 +542,7 @@ def test_fixture_routes_reject_untrusted_state_and_replay(
         assert value(database, "SELECT spent_microdollars FROM estimate_spend") == 0
         assert [
             line["prompt_version"] for line in log_lines() if line["message"] == "anywhere.provider"
-        ] == ["anywhere-list-v3"]
+        ] == ["anywhere-list-v4"]
         summaries = request_summaries(log_lines)
         assert [row["outcome"] for row in summaries] == [
             "unauthenticated",
@@ -668,9 +668,9 @@ def test_named_provider_request_matches_base_after_an_anywhere_report(
             line.basis for line in named.lines
         ]
 
-    # The named estimate digest is still the baseline from 0dcf7d9.
+    # Pin the complete estimate-v5 request after a list and detail on the same client.
     assert len(digests) == 3
-    assert digests[2] == "30db4f34824f534f3d1224d8a5f687527453ba88f883b6c3b14c2fff3eebfa41"
+    assert digests[2] == "7f5fc33a8639cc4bd178a92b47560f2dad30d8adad021dc63dbd287db775c394"
 
 
 @pytest.mark.parametrize(
@@ -719,7 +719,7 @@ def test_luna_reserves_each_of_twelve_attempts(
     reservation_amount = "SELECT amount_microdollars FROM estimate_reservation"
     first = compact[0]
     refused = [{**first, "usd": [first["usd"][0], 1, *first["usd"][2:]]}, *compact[1:]]
-    list_version = "country-list-v2" if destination else "anywhere-list-v3"
+    list_version = "country-list-v3" if destination else "anywhere-list-v4"
 
     async def handle(req: httpx.Request) -> httpx.Response:
         assert connection is not None
@@ -1209,3 +1209,43 @@ def test_cancelled_retry_settles_reported_and_unreported_usage(
     assert summary["input_tokens"] == 250
     assert summary["output_tokens"] == 350
     assert summary["cost_microdollars"] == 1410
+
+
+@pytest.mark.parametrize(("lodging", "difference"), [(420, 8000), (817, -31700)])
+def test_boston_lodging(
+    lodging: int,
+    difference: int,
+    fixture_mode: None,
+    private_key: rsa.RSAPrivateKey,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    full = sample().estimate
+    boston = full.options[0].model_copy(deep=True)
+    full.options[0] = boston
+    boston.destination = "Boston"
+    for line in boston.lines:
+        line.amount_usd = Decimal(lodging if line.category == "Lodging" else 100)
+        line.breakdown = [line.breakdown[0].model_copy(update={"amount_usd": line.amount_usd})]
+    answers = iter([json.dumps({"options": compact_options(full)}), boston.model_dump_json()])
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=synthetic_response(next(answers)))
+
+    use_openai(monkeypatch, handle)
+    headers = bearer(private_key)
+    with TestClient(app) as client:
+        report = client.post(
+            REPORT, json=trip(origin="Seattle", destination="", budget_usd=1000), headers=headers
+        ).json()
+        card = next(c for c in report["options"] if c["destination"] == "Boston")
+        detail = client.post(
+            DETAIL,
+            json={"report_token": report["report_token"], "option_index": card["option_index"]},
+            headers=headers,
+        ).json()
+        assert card["total_cents"] == detail["total_cents"] == 100000 - difference
+        assert card["difference_cents"] == detail["difference_cents"] == difference
+        assert (
+            next(line["amount_cents"] for line in detail["lines"] if line["category"] == "Lodging")
+            == lodging * 100
+        )

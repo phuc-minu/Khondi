@@ -74,7 +74,7 @@ createServer(async (request, response) => {
       send(410, { code: "report_invalid", message: "This report is unavailable." });
       return;
     }
-    send(200, compare(anywhereOption(option, Number(people), Number(nights), fixtureIndex === "-2"), Number(budget) * 100));
+    send(200, compare(pricedOption(option, option_index, Number(people), Number(nights), Number(fixtureIndex)), Number(budget) * 100));
     return;
   }
   const match = cases.get(origin);
@@ -94,10 +94,11 @@ createServer(async (request, response) => {
     const report_id = randomUUID();
     const people = adults + children;
     const nights = (Date.parse(end_date) - Date.parse(start_date)) / 86_400_000;
-    const roadTrip = origin === "Fixture road trip";
+    const fixtureIndex = origin === "Fixture road trip" ? -2 :
+      origin === "Fixture Boston low" ? -3 : origin === "Fixture Boston high" ? -4 : countryIndex;
     const options = (countryOptions[countryIndex] ?? estimates.options).map((option, option_index) => {
       const { destination, total_cents, difference_cents, status, label } =
-        compare(anywhereOption(option, people, nights, roadTrip), budget_cents);
+        compare(pricedOption(option, option_index, people, nights, fixtureIndex), budget_cents);
       const reason = countryIndex === -1 ? reasons[option_index] : `Explore ${destination}.`;
       return { option_index, destination, reason, total_cents, difference_cents, status, label };
     }).sort(byBudget);
@@ -106,7 +107,7 @@ createServer(async (request, response) => {
     if (origin === "Fixture malformed list") options[0].reason = 42;
     send(200, {
       version: "anywhere-v1", currency: "USD", report_id, budget_cents, options,
-      report_token: `${budget_usd}.${report_id}_${roadTrip ? -2 : countryIndex}_${people}_${nights}`,
+      report_token: `${budget_usd}.${report_id}_${fixtureIndex}_${people}_${nights}`,
       expires_at: new Date(Date.now() + 30 * 60_000).toISOString(),
     });
     return;
@@ -149,6 +150,16 @@ function anywhereOption(option, people, nights, roadTrip) {
   });
   return { ...option, lines, total_cents: lines.reduce((total, line) => total + line.amount_cents, 0),
     assumptions: ["Illustrative rates scaled for the group and stay."] };
+}
+
+function pricedOption(option, index, people, nights, fixtureIndex) {
+  const result = anywhereOption(option, people, nights, fixtureIndex === -2);
+  if (index !== 0 || fixtureIndex > -3) return result;
+  const lines = result.lines.map((line) => {
+    const amount_cents = line.category === "Lodging" ? (fixtureIndex === -3 ? 42000 : 81700) : 10000;
+    return { ...line, amount_cents, breakdown: [{ label: line.category, amount_cents }] };
+  });
+  return { ...result, destination: "Boston", lines, total_cents: lines.reduce((sum, line) => sum + line.amount_cents, 0) };
 }
 
 function usd(cents) {
