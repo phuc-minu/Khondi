@@ -5,7 +5,7 @@ import { allOverBudgetMessage, anywhereDetailAnswer, isMoneyReason, type Anywher
 import { updateDetails, type DetailResult } from "../lib/anywhere-details";
 import { destinationKey, failureMessage, incomplete, unavailable, type BudgetError } from "../lib/budget-estimate";
 import { formatUsdCents } from "../lib/money";
-import { budgetDifference, EstimateDetails, officialSources } from "./BudgetEstimateDetails";
+import { budgetDifference, EstimateDetails, lodgingNote, officialSources } from "./BudgetEstimateDetails";
 import styles from "./BudgetPlanner.module.css";
 import shared from "./BudgetStarter.module.css";
 import buttons from "./LinkButton.module.css";
@@ -103,6 +103,7 @@ export function AnywhereResults({ report, country, onChangeTrip, onSessionExpire
     </> : <>
       <h2 ref={listHeading} tabIndex={-1}>{country ? `City options in ${country}` : "Your destination options"}</h2>
       <p>Your budget is {formatUsdCents(report.budget_cents)}.</p>
+      <p>{lodgingNote}</p>
       <p role="note" className={styles.travelNote}>{report.options[0].label} {officialSources}</p>
       {notice && <p>{notice}</p>}
       <ul className={styles.options} role="list" aria-label="Destination estimates">

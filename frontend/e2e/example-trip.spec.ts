@@ -7,6 +7,7 @@ test.describe("example trip page", () => {
   test("has the title, one h1 and the note above the first h2", async ({ page }) => {
     const response = await page.goto(path);
     expect(response?.status()).toBe(200);
+    await expect(page.getByText(/Lodging assumes a mid-range stay/)).toHaveCount(0);
     await expect(page).toHaveTitle("Sample trip: New Orleans for $3,000 — Phrundi");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("New Orleans for $3,000");
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);

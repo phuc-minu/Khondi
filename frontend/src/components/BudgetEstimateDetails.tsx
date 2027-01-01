@@ -5,6 +5,8 @@ import styles from "./BudgetPlanner.module.css";
 
 export const officialSources = "Check official sources for visa, health and safety information.";
 
+export const lodgingNote = "Lodging assumes a mid-range stay for your whole group, including estimated taxes and required fees. Check current rates for your dates before relying on this budget.";
+
 export function budgetDifference(estimate: Pick<BudgetOption, "difference_cents" | "status">) {
   const difference = formatUsdCents(Math.abs(estimate.difference_cents));
   return estimate.status === "on" ? "On budget" : `${estimate.status === "under" ? "Under" : "Over"} budget by ${difference}`;
@@ -54,6 +56,7 @@ export function EstimateDetails({ estimate }: { estimate: BudgetOption }) {
         </tfoot>
       </table>
       <p><strong>{budgetDifference(estimate)}</strong></p>
+      <p>{lodgingNote}</p>
       <h3>Assumptions</h3>
       <ul>{estimate.assumptions.map((text, index) => <li key={index}>{text}</li>)}</ul>
       <h3>Not included</h3>

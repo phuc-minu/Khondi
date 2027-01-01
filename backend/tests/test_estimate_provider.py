@@ -261,7 +261,7 @@ def test_fixture_result_and_telemetry(
     (line,) = log_lines()
     attributes = {
         "model": "fixture",
-        "prompt_version": "estimate-v4",
+        "prompt_version": "estimate-v5",
         "outcome": outcome,
         "input_tokens": result.usage.input_tokens if result.usage else 0,
         "output_tokens": result.usage.output_tokens if result.usage else 0,

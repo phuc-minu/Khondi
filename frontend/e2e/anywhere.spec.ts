@@ -7,6 +7,7 @@ import { estimateStubUrl } from "../tests/browser-urls";
 import { signedInTest } from "./clerk-fixtures";
 import { affordableOrder } from "./fixtures/budget-options-order";
 
+const lodging = "Lodging assumes a mid-range stay for your whole group, including estimated taxes and required fees. Check current rates for your dates before relying on this budget.";
 const listPath = "/api/budget/anywhere";
 const detailPath = "/api/budget/anywhere/detail";
 const [{ destination: first, label }, { destination: second }] = affordableOrder;
@@ -484,6 +485,7 @@ signedInTest("an invalid or timed-out country list has no cards and offers recov
   for (const origin of ["Fixture short list", "Fixture duplicate cities", "Fixture malformed list", "Fixture timeout"]) {
     await search(page, "3000", "France", origin);
     await expect(alert).toBeFocused();
+    await expect(page.getByText(lodging)).toHaveCount(0);
     await expect(alert).toHaveText("We couldn't get five city estimates for France.");
     await expect(page.getByRole("list", { name: "Destination estimates" })).toHaveCount(0);
     await expect(page.getByLabel(originLabel)).toHaveValue(origin);
@@ -514,3 +516,41 @@ signedInTest("an invalid or timed-out country list has no cards and offers recov
     await expect(choice(page, "Enter a city")).toHaveCount(0);
   }
 });
+
+for (const width of [320, 390, 1280]) {
+  signedInTest(`lodging assumption and Boston totals at ${width}px @anywhere`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const note = page.getByText(lodging, { exact: true });
+    async function checkNote() {
+      await expect(note).toHaveCount(1);
+      await expect(note).toBeVisible();
+      await layout(page);
+    }
+    await page.goto("/budget");
+    for (const [price, amount, total, difference] of [
+      ["low", "$420", "$920", "Under budget by $80"],
+      ["high", "$817", "$1,317", "Over budget by $317"],
+    ]) {
+      await search(page, "1000", "", `Fixture Boston ${price}`);
+      const card = choice(page, "Boston");
+      await expect(card).toContainText(total);
+      await expect(card).toContainText(difference);
+      await checkNote();
+      await card.click();
+      await expect(heading(page, "Boston")).toBeFocused();
+      await expect(page.getByRole("row", { name: /^Lodging/ })).toContainText(amount);
+      await expect(page.getByRole("row", { name: /Estimated trip total/ })).toContainText(total);
+      await expect(page.getByText(difference, { exact: true })).toBeVisible();
+      await checkNote();
+      await back(page);
+      await changeTripDetails(page);
+    }
+    await search(page, "3000", "France");
+    await expect(heading(page, "City options in France")).toBeFocused();
+    await checkNote();
+    await changeTripDetails(page);
+    await search(page, "3000", "Boston");
+    await expect(heading(page, "Your estimate")).toBeFocused();
+    await checkNote();
+  });
+}

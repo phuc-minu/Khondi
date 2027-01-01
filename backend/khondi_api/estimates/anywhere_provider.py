@@ -17,6 +17,7 @@ from khondi_api.estimates.anywhere import (
 from khondi_api.estimates.attempt import EstimateError
 from khondi_api.estimates.fixture import FixtureEstimateProvider
 from khondi_api.estimates.openai import StructuredRequest, complete_json
+from khondi_api.estimates.prompt import LODGING
 from khondi_api.estimates.report_token import ReportOption
 from khondi_api.estimates.schemas import (
     EstimateInput,
@@ -168,15 +169,17 @@ _LIST_OUTPUT = (
     "Exclude the origin city, including the city served by an origin airport. Prefer places near "
     "or under budget, otherwise the cheapest feasible. Price each independently at normal costs "
     "even if all five are far over budget. Include paid lodging for the whole group every night "
-    "and meals for everyone, including children. Count "
-    "round-trip road or rail fares, fuel, tolls and parking under Local transport. Use $0 Flights "
-    "if nobody flies. Give the place name, six whole-dollar USD amounts for the whole party, and "
-    "a reason in at most 12 words about the place itself, without price, budget or practicality. "
+    "and meals for everyone, including children. "
+    + LODGING
+    + "Count round-trip road or rail fares, fuel, tolls and parking under Local transport. "
+    "Use $0 Flights if nobody flies. Give the place name, six whole-dollar USD amounts for the "
+    "whole party, and a reason in at most 12 words about the place itself, without "
+    "price, budget or practicality. "
     + _USD_ORDER
     + " Return only the structured fields. No live prices or availability."
 )
 LIST = Prompt(
-    "anywhere-list-v3",
+    "anywhere-list-v4",
     _DATA_ONLY
     + "Choose five distinct feasible places for the dates and party from the U.S. origin. "
     + _LIST_OUTPUT,
@@ -188,7 +191,7 @@ LIST = Prompt(
 )
 COUNTRY_LIST = replace(
     LIST,
-    version="country-list-v2",
+    version="country-list-v3",
     instructions=_DATA_ONLY
     + "Choose five distinct real cities in the country given by destination. Each city must "
     "be a feasible base for the dates and party from the U.S. origin. Exclude neighbourhoods, "
