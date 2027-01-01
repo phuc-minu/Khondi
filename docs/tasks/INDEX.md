@@ -48,6 +48,6 @@ One line per task. Updated in the same commit as each handoff file. The PR label
 | [T0043](T0043-near-and-far/) | Mix nearby and farther places (#170, epic #94) | cancelled; second comparison failed, current instruction stays | [#175](https://github.com/phuc-minu/Khondi/pull/175) (spec v1), [#187](https://github.com/phuc-minu/Khondi/pull/187) (spec v2) | [#184](https://github.com/phuc-minu/Khondi/pull/184) | `09-review-evidence.md` |
 | [T0039](T0039-honest-budget/) | Honest budget answers (#158, #127, epic #94) | merged; live run passed (list pricing follow-up #164) | [#162](https://github.com/phuc-minu/Khondi/pull/162) (spec v1) | #163 | `06-live-run.md` |
 | [T0045](T0045-flaky-country-test/) | Country question focus race (#181) | approved for merge | test only | #188 | `04-claude-review-r1.md` |
-| [T0046](T0046-lodging-prices/) | Realistic lodging prices (#186, epic #94) | in-progress | [#192](https://github.com/phuc-minu/Khondi/pull/192) (spec v1) | – | `02-approval.md` |
+| [T0046](T0046-lodging-prices/) | Realistic lodging prices (#186, epic #94) | blocked | [#192](https://github.com/phuc-minu/Khondi/pull/192) (spec v1) | – | `03-codex-handoff.md` |
 
 States: `awaiting-plan-approval`, `in-progress`, `needs-claude-review`, `needs-rework`, `ready-to-merge`, `needs-owner-approval`, `blocked`, `merged`, `cancelled`. An issue is closed only after its PR merged and the post-merge `e2e` job on `main` passed. Older task folders may say `ready-for-phil`; that state was retired on 2026-11-23 ([D0001](../decisions/D0001-claude-merges-code.md)).
